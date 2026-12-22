@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as D from '../js/datas.js';
 import { lerReais, resumo, situacao } from '../js/dinheiro.js';
-import { buscarLocais, rotas } from '../js/locais.js';
+import { buscarLocais, rotas, nomeLimpo, etiqueta, viagem, PARTIDA } from '../js/locais.js';
 import { lerLista } from '../js/colar.js';
 import { criarEstado, juntar, normalizar } from '../js/estado.js';
 import { criarSincronia } from '../js/sincronia.js';
@@ -28,7 +28,7 @@ test('grade do mês e horários que viram o dia', () => {
   assert.equal(g[0], '2026-11-29'); assert.equal(g.length, 35);
   assert.equal(D.dataLonga('2026-12-24'), 'quinta-feira, 24 de dezembro de 2026');
   const n = P({ inicio: '19:00', horas: 12 });
-  assert.equal(D.faixa(n), '19h–7h'); assert.equal(D.iso(D.fim(n)), '2026-12-25'); assert.equal(D.turno(n), 'noturno');
+  assert.equal(D.faixa(n), '19h às 7h'); assert.equal(D.faixaMini(n), '19–7h'); assert.equal(D.faixaMini(P({ inicio: '07:30' })), '7h30–13h30'); assert.equal(D.iso(D.fim(n)), '2026-12-25');
   assert.ok(D.conflita(n, P({ data: '2026-12-25', inicio: '06:00' })));
   assert.ok(!D.conflita(n, P({ data: '2026-12-25' })));
 });
@@ -72,6 +72,19 @@ test('busca de locais', () => {
   assert.equal(b('honpar'), 'HONPAR – Hospital Norte Paranaense | Arapongas');
   assert.equal(b('upa campo mourao'), 'UPA Campo Mourão | Campo Mourão');
   assert.equal(new Set(locais.map((l) => l.id)).size, locais.length);
+});
+
+test('nomes curtos para o calendário', () => {
+  const e = (q) => { const l = buscarLocais(locais, q)[0]; return `${nomeLimpo(l)} | ${etiqueta(l)}`; };
+  assert.equal(e('upa sarandi'), 'UPA Sarandi | Sarandi');
+  assert.equal(e('california'), 'Centro de Saúde Municipal | Califórnia');
+  assert.equal(e('cristo rei mandaguari'), 'Hospital Cristo Rei | Mandaguari');
+  assert.equal(e('hu maringa'), 'Hospital Universitário de Maringá | HUM');
+  assert.equal(e('santa casa maringa'), 'Santa Casa de Maringá | Santa Casa');
+  assert.equal(e('upa zona norte maringa'), 'UPA Zona Norte | UPA Norte');
+  assert.equal(e('santa rita maringa'), 'Hospital Santa Rita | Santa Rita');
+  assert.equal(etiqueta({ nome: 'X', apelido: 'Meu', cidade: 'Y', tipo: 'pa' }), 'Meu');
+  assert.ok(locais.every((l) => etiqueta(l) && nomeLimpo(l)));
 });
 
 test('rotas', () => {
@@ -143,4 +156,14 @@ test('sem internet guarda no aparelho e envia depois', async () => {
 test('sem projeto configurado, funciona só no aparelho', async () => {
   const c = criarSincronia(criarEstado(armazem()), () => {}, '', () => { throw new Error('não deveria chamar'); });
   await c.sincronizar(); c.agendar(); c.apressar(); assert.equal(c.st.fase, 'desligado');
+});
+
+test('estimativa de viagem', () => {
+  const de = (q, p = PARTIDA) => viagem(p, buscarLocais(locais, q)[0]);
+  const perto = (v, min, km) => assert.ok(Math.abs(v.min - min) <= 10 && Math.abs(v.km - km) <= 10, JSON.stringify(v));
+  perto(de('santa casa londrina'), 89, 98); perto(de('upa paranavai'), 74, 76); perto(de('upa campo mourao'), 91, 95); perto(de('norospar umuarama'), 148, 169);
+  assert.ok(de('upa sarandi').min < 25 && de('santa rita maringa').min < 12);
+  assert.ok(de('santa casa londrina', { lat: -23.31, lon: -51.16 }).min < 5);
+  assert.ok(viagem(PARTIDA, { destino: '-23.31, -51.16' }).km > 90); assert.deepEqual(viagem(PARTIDA, {}), {});
+  assert.ok(locais.every((l) => l.lat && l.lon && viagem(PARTIDA, l).min <= 240));
 });

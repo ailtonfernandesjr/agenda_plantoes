@@ -8,10 +8,11 @@ Fontes:
   CNES       https://s3.sa-east-1.amazonaws.com/ckan.saude.gov.br/CNES/cnes_estabelecimentos_csv.zip
   Municípios https://raw.githubusercontent.com/kelvins/municipios-brasileiros/main/csv/municipios.csv
 
-As coordenadas do CNES não são usadas: várias apontam para o centro da cidade ou
-para outro município. As rotas do app são feitas por nome e endereço.
+As rotas do app são feitas por nome e endereço, porque várias coordenadas do CNES
+apontam para outro lugar. Elas servem só para estimar distância e tempo, depois de
+conferidas com as dos estabelecimentos vizinhos (mesmo CEP ou mesmo bairro).
 """
-import collections, csv, datetime, json, math, os, re, sys
+import collections, csv, datetime, json, math, os, re, statistics, sys
 
 ORIGEM = (-23.4205, -51.9333)          # Maringá
 RAIO_KM = 185                          # em linha reta; dá aproximadamente 3h de carro
@@ -122,6 +123,24 @@ def km(a, b, c, d):
     return 2 * 6371 * math.asin(math.sqrt(h))
 
 
+def coordenada(r):
+    try: a, b = float(r["NU_LATITUDE"]), float(r["NU_LONGITUDE"])
+    except ValueError: return None
+    return (a, b) if a and b else None
+
+
+def posicao(r, centro, vizinhos):
+    """A coordenada da unidade, se bater com a vizinhança; senão a da vizinhança; senão o centro da cidade."""
+    c = coordenada(r)
+    if c and km(*c, *centro) > 15: c = None
+    for chave, raio in ((("cep", r["CO_CEP"]), 1), (("bairro", r["CO_IBGE"], sem_acento(r["NO_BAIRRO"]).upper().strip()), 2.5)):
+        v = [x for x in vizinhos.get(chave, []) if km(*x, *centro) <= 15]
+        if len(v) >= 4:
+            m = statistics.median(x[0] for x in v), statistics.median(x[1] for x in v)
+            return c if c and km(*c, *m) <= raio else m
+    return c or centro
+
+
 def telefone(t):
     d = re.sub(r"\D", "", t or "").lstrip("0")
     if len(d) in (10, 11): return f"({d[:2]}) {d[2:-4]}-{d[-4:]}"
@@ -140,11 +159,18 @@ def main(cnes, municipios):
         a, b = float(r["latitude"]), float(r["longitude"])
         d = km(a, b, *ORIGEM)
         if d <= RAIO_KM and r["codigo_uf"] in UF:
-            mun[r["codigo_ibge"][:6]] = (r["nome"], UF[r["codigo_uf"]], d)
+            mun[r["codigo_ibge"][:6]] = (r["nome"], UF[r["codigo_uf"]], (a, b))
     for nome, _, _ in mun.values():         # acentos dos nomes das cidades
         for w in nome.split(): DIC.setdefault(sem_acento(w).upper(), w)
     ativos = [r for r in csv.DictReader(open(cnes, encoding="latin-1"), delimiter=";")
               if r["CO_IBGE"] in mun and not r["CO_MOTIVO_DESAB"]]
+
+    vizinhos = collections.defaultdict(list)
+    for r in ativos:
+        c = coordenada(r)
+        if c:
+            if not r["CO_CEP"].endswith("000"): vizinhos[("cep", r["CO_CEP"])].append(c)
+            vizinhos[("bairro", r["CO_IBGE"], sem_acento(r["NO_BAIRRO"]).upper().strip())].append(c)
 
     escolhidos, samu, postos = [], collections.defaultdict(list), collections.defaultdict(list)
     for r in ativos:
@@ -166,7 +192,8 @@ def main(cnes, municipios):
     vistos, locais = {}, []
     escolhidos.sort(key=lambda x: (x[0]["CO_TURNO_ATENDIMENTO"].lstrip("0") != "6", x[1] == "dia"))
     for r, tipo in escolhidos:
-        cidade, uf, d = mun[r["CO_IBGE"]]
+        cidade, uf, centro = mun[r["CO_IBGE"]]
+        lat, lon = posicao(r, centro, vizinhos)
         nome = APELIDOS.get((cidade, r["NO_FANTASIA"])) or bonito(r["NO_FANTASIA"])
         if tipo == "samu": nome = f"SAMU 192 – base {cidade}"
         if tipo == "ubs" and re.match(r"(Dr|Dra|Pref)\. ", nome): nome = "UBS " + nome
@@ -179,9 +206,9 @@ def main(cnes, municipios):
             "rede": {"1": "público", "3": "filantrópico"}.get(nj, "privado"),
             "h24": r["CO_TURNO_ATENDIMENTO"].lstrip("0") == "6",
             "end": endereco(r), "bairro": bonito(r["NO_BAIRRO"]), "tel": telefone(r["NU_TELEFONE"]),
-            "min": 10 if cidade == "Maringá" else round((d * 1.3 / 75 * 60 + 5) / 5) * 5,
+            "lat": round(lat, 4), "lon": round(lon, 4),
         })
-    locais.sort(key=lambda l: (l["min"], sem_acento(l["cidade"]), sem_acento(l["nome"])))
+    locais.sort(key=lambda l: (round(km(l["lat"], l["lon"], *ORIGEM)), sem_acento(l["cidade"]), sem_acento(l["nome"])))
     saida = os.path.join(os.path.dirname(__file__), "..", "dados", "locais.json")
     with open(saida, "w", encoding="utf-8") as f:
         f.write('{"fonte":"CNES/DATASUS","gerado":"%s","locais":[\n' % datetime.date.today())

@@ -9,45 +9,38 @@
 <title>Plantões</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Plantões">
-<meta name="theme-color" content="#f4f7f6" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#101816" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f1f3fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1229" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icones/icone-180.png">
+<link rel="preload" href="fontes/sofia.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fontes/sofia-condensada.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/estilo.css">
 </head>
 <body>
-<header class="topo">
-  <h1>Plantões</h1>
-  <nav class="abas" id="abas" aria-label="Seções"></nav>
-  <div class="topo-acoes" id="topoAcoes"></div>
-</header>
-<main id="tela"><p class="vazio">Carregando…</p></main>
-<button class="novo" data-acao="novo"><svg class="ic" aria-hidden="true"><use href="#i-mais"/></svg><span>Plantão</span></button>
+<header class="topo"><div id="titulo"><h1>Plantões</h1></div><nav class="abas" id="abas" aria-label="Seções"></nav><div class="topo-acoes" id="topoAcoes"></div></header>
+<main id="tela"></main>
 <div class="aviso" id="aviso" role="status" aria-live="polite"></div>
-<dialog id="dlgForm" aria-labelledby="tituloForm"></dialog>
+<dialog id="dlgDia" aria-labelledby="tituloDia"></dialog>
+<dialog id="dlgForm" aria-labelledby="tituloForm" tabindex="-1"></dialog>
 <dialog id="dlgColar" aria-labelledby="tituloColar"></dialog>
-<dialog id="dlgLocal" aria-labelledby="tituloLocal"></dialog>
 <dialog id="dlgEscolher" aria-labelledby="tituloEscolher"></dialog>
-<dialog id="dlgRota" class="folha" aria-labelledby="tituloRota"></dialog>
-<dialog id="dlgConfirma" class="folha" role="alertdialog" aria-labelledby="tituloConfirma"></dialog>
+<dialog id="dlgLocal" aria-labelledby="tituloLocal"></dialog>
 <svg hidden xmlns="http://www.w3.org/2000/svg">
   <symbol id="i-cal" viewBox="0 0 24 24"><path d="M4 6.5h16v13H4zM4 10.5h16M8 4v4M16 4v4"/></symbol>
-  <symbol id="i-lista" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
   <symbol id="i-dinheiro" viewBox="0 0 24 24"><path d="M3 7h18v11H3zM6.5 10.5v4M17.5 10.5v4"/><circle cx="12" cy="12.5" r="2.4"/></symbol>
   <symbol id="i-pino" viewBox="0 0 24 24"><path d="M12 21s7-6.1 7-11.5a7 7 0 0 0-14 0C5 14.900 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></symbol>
   <symbol id="i-ajustes" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/></symbol>
   <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-desfazer" viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11H9"/></symbol>
-  <symbol id="i-refazer" viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5.500 5.500 0 0 0 0 11h5"/></symbol>
   <symbol id="i-esq" viewBox="0 0 24 24"><path d="m14.500 6-6 6 6 6"/></symbol>
   <symbol id="i-dir" viewBox="0 0 24 24"><path d="m9.500 6 6 6-6 6"/></symbol>
+  <symbol id="i-lupa" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m15.500 15.500 4.500 4.500"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-ok" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
   <symbol id="i-rota" viewBox="0 0 24 24"><path d="M20 4 4 10.500l7 2.500 2.500 7z"/></symbol>
-  <symbol id="i-lapis" viewBox="0 0 24 24"><path d="M5 19l1-4L16 5l3 3L9 18z"/></symbol>
   <symbol id="i-lixo" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7"/></symbol>
-  <symbol id="i-colar" viewBox="0 0 24 24"><path d="M8 5H5.500v15h13V5H16M9 3.500h6v3.500H9zM9 12h6M9 15.500h4"/></symbol>
 </svg>
 <script type="module" src="js/app.js"></script>
 </body>

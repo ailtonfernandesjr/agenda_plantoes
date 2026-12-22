@@ -9,6 +9,10 @@ export const deIso = (s) => { const [a, m, d] = s.split('-').map(Number); return
 export const somaDias = (s, n) => { const d = deIso(s); d.setDate(d.getDate() + n); return iso(d); };
 export const hoje = () => iso(new Date());
 export const dataCurta = (s) => { const d = deIso(s); return `${dd(d.getDate())}/${dd(d.getMonth() + 1)}`; };
+export const diaCurto = (s) => { const d = deIso(s); return `${DIAS_CURTOS[d.getDay()]}, ${d.getDate()} ${MESES[d.getMonth()].slice(0, 3)}`; };
+export const diaTitulo = (s) => { const d = deIso(s); return `${DIAS[d.getDay()].replace('-feira', '')}, ${d.getDate()} de ${MESES[d.getMonth()]}`; };
+/** "hoje", "amanhã", "em 3 dias" */
+export const falta = (s) => { const n = Math.round((deIso(s) - deIso(hoje())) / 864e5); return n <= 0 ? 'hoje' : n === 1 ? 'amanhã' : `em ${n} dias`; };
 export const dataLonga = (s) => { const d = deIso(s); return `${DIAS[d.getDay()]}, ${d.getDate()} de ${MESES[d.getMonth()]} de ${d.getFullYear()}`; };
 export const nomeMes = (am) => { const [a, m] = am.split('-').map(Number); return `${MESES[m - 1]} de ${a}`; };
 export const somaMes = (am, n) => { const [a, m] = am.split('-').map(Number); return iso(new Date(a, m - 1 + n, 1)).slice(0, 7); };
@@ -41,20 +45,20 @@ const cache = new Map();
 export function feriados(ano) {
   if (cache.has(ano)) return cache.get(ano);
   const p = pascoa(ano), f = {};
-  const por = (data, nome, nacional = true) => { f[data] = f[data] ? { nome: `${f[data].nome} / ${nome}`, nacional: f[data].nacional || nacional } : { nome, nacional }; };
-  por(`${ano}-01-01`, 'Confraternização Universal');
+  const por = (data, nome, nacional = true, curto = nome) => { f[data] = f[data] ? { nome: `${f[data].nome} / ${nome}`, nacional: f[data].nacional || nacional, curto: f[data].curto } : { nome, nacional, curto }; };
+  por(`${ano}-01-01`, 'Ano Novo');
   por(somaDias(p, -48), 'Carnaval', false);
   por(somaDias(p, -47), 'Carnaval', false);
-  por(somaDias(p, -46), 'Quarta-feira de Cinzas', false);
-  por(somaDias(p, -2), 'Sexta-feira Santa');
+  por(somaDias(p, -46), 'Quarta-feira de Cinzas', false, 'Cinzas');
+  por(somaDias(p, -2), 'Sexta-feira Santa', true, 'Sexta Santa');
   por(`${ano}-04-21`, 'Tiradentes');
-  por(`${ano}-05-01`, 'Dia do Trabalho');
-  por(somaDias(p, 60), 'Corpus Christi', false);
-  por(`${ano}-09-07`, 'Independência do Brasil');
-  por(`${ano}-10-12`, 'Nossa Senhora Aparecida');
+  por(`${ano}-05-01`, 'Dia do Trabalho', true, 'Trabalho');
+  por(somaDias(p, 60), 'Corpus Christi', false, 'Corpus');
+  por(`${ano}-09-07`, 'Independência do Brasil', true, 'Independência');
+  por(`${ano}-10-12`, 'Nossa Senhora Aparecida', true, 'Aparecida');
   por(`${ano}-11-02`, 'Finados');
-  por(`${ano}-11-15`, 'Proclamação da República');
-  if (ano >= 2024) por(`${ano}-11-20`, 'Consciência Negra'); // Lei 14.759/2023
+  por(`${ano}-11-15`, 'Proclamação da República', true, 'República');
+  if (ano >= 2024) por(`${ano}-11-20`, 'Consciência Negra', true, 'Consciência'); // Lei 14.759/2023
   por(`${ano}-12-25`, 'Natal');
   cache.set(ano, f);
   return f;
@@ -66,10 +70,8 @@ export const comeco = (p) => { const d = deIso(p.data), [h, m] = p.inicio.split(
 export const fim = (p) => { const d = comeco(p); d.setMinutes(d.getMinutes() + Math.round(p.horas * 60)); return d; };
 export const horaDe = (d) => `${dd(d.getHours())}:${dd(d.getMinutes())}`;
 export const horaBreve = (h) => h.endsWith(':00') ? `${Number(h.slice(0, 2))}h` : `${Number(h.slice(0, 2))}h${h.slice(3)}`;
-export const faixa = (p) => `${horaBreve(p.inicio)}–${horaBreve(horaDe(fim(p)))}`;
+/** "7h às 13h" */
+export const faixa = (p) => `${horaBreve(p.inicio)} às ${horaBreve(horaDe(fim(p)))}`;
+/** "7–13h", para o calendário */
+export const faixaMini = (p) => { const a = horaBreve(p.inicio), b = horaBreve(horaDe(fim(p))); return `${a.replace(/h$/, '')}–${b}`; };
 export const conflita = (a, b) => comeco(a) < fim(b) && comeco(b) < fim(a);
-export function turno(p) {
-  if (p.horas >= 18) return 'integral';
-  const h = Number(p.inicio.slice(0, 2));
-  return h >= 18 || h < 5 ? 'noturno' : 'diurno';
-}

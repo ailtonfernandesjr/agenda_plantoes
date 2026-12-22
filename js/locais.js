@@ -48,4 +48,36 @@ export function rotas(l) {
     apple: `https://maps.apple.com/?daddr=${e(alvo)}&dirflg=d`,
   };
 }
+// ---- Distância e tempo de carro ----
+/** Ponto de partida quando o aparelho não informa onde está. */
+export const PARTIDA = { lat: -23.418, lon: -51.936 };
+/** Estimativa a partir da linha reta: 25 km/h nos primeiros 6 km (cidade) e 75 km/h no resto. */
+export function viagem(de, l) {
+  const c = COORD.exec(l.destino ?? ''), lat = c ? Number(c[1]) : l.lat, lon = c ? Number(c[2]) : l.lon;
+  if (lat == null || lon == null) return {};
+  const r = (g) => g * Math.PI / 180, h = Math.sin(r(lat - de.lat) / 2) ** 2 + Math.cos(r(lat)) * Math.cos(r(de.lat)) * Math.sin(r(lon - de.lon) / 2) ** 2;
+  const reta = 12742 * Math.asin(Math.sqrt(h)), km = reta * (1.18 + 0.25 * Math.exp(-reta / 10));
+  const m = 3 + Math.min(km, 6) / 25 * 60 + Math.max(km - 6, 0) / 75 * 60;
+  return { km: Math.max(1, Math.round(km)), min: m < 20 ? Math.round(m) : Math.round(m / 5) * 5 };
+}
 export const tempo = (min) => min < 60 ? `${min} min` : `${Math.floor(min / 60)}h${min % 60 ? String(min % 60).padStart(2, '0') : ''}`;
+
+// ---- Nomes para mostrar ----
+/** Nome sem complementos: "UPA Sarandi 24h (Gustavo Farias)" -> "UPA Sarandi". */
+export const nomeLimpo = (l) => l.apelido || l.nome.replace(/\s*\(.*?\)/g, '').replace(/\s+24\s*(h|horas)\b/gi, '').trim();
+
+// Onde a cidade sozinha não diz qual é o hospital.
+const VARIOS = new Set(['Maringá', 'Londrina', 'Presidente Prudente', 'Arapongas', 'Apucarana', 'Umuarama', 'Assis', 'Campo Mourão', 'Paranavaí', 'Cianorte', 'Cambé', 'Rolândia']);
+const SIGLA = /^(HONPAR|NOROSPAR|UOPECCAN|HCL|IDF|CEGEN|FUNDHOSPAR|CIASU|HNSG)\b/;
+/** Etiqueta do calendário: apelido, sigla, nome resumido ou a cidade. */
+export function etiqueta(l) {
+  if (l.apelido) return l.apelido;
+  if (l.tipo === 'meu') return l.nome.length <= 14 || !l.cidade ? l.nome : l.cidade;
+  if (l.tipo === 'samu') return 'SAMU';
+  const s = /\((HUM?)\b/.exec(l.nome) ?? SIGLA.exec(l.nome);
+  if (s) return s[1];
+  if (!VARIOS.has(l.cidade)) return l.cidade;
+  const semCidade = nomeLimpo(l).replace(new RegExp(`\\s+(d[aeo]\\s+)?${l.cidade}$`), '');
+  if (/^Hospital Municipal/.test(semCidade)) return 'Municipal';
+  return semCidade.replace(/^Hospital( e Maternidade| Geral| Regional)?( d[aeo]s?)?\s+/, '').replace(/^(Hospital )?e /, '').replace(/^Unidade de Pronto Atendimento|^Pronto Atendimento/, 'PA').replace(/^UPA Zona/, 'UPA').replace(/^PA 18 Horas/, 'PA') || l.cidade;
+}

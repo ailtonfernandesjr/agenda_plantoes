@@ -2,9 +2,9 @@ import { fim } from './datas.js';
 
 const formato = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 /** Valores são guardados em centavos (inteiros). */
-export const reais = (centavos) => formato.format((centavos || 0) / 100);
-export const reaisCurto = (c) => c >= 1000000 ? `${(c / 100000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : Math.round(c / 100).toLocaleString('pt-BR');
-export const paraCampo = (c) => c == null ? '' : (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+export const reais = (centavos) => formato.format((centavos || 0) / 100).replace(/,00$/, '');
+export const reaisCurto = (c) => c >= 1000000 ? `${(c / 100000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}k` : Math.round(c / 100).toLocaleString('pt-BR');
+export const paraCampo = (c) => c == null ? '' : (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: c % 100 ? 2 : 0 });
 
 /** "1.200,50", "1200", "1.200", "R$ 1200.5" -> centavos. Vazio -> null; inválido -> NaN. */
 export function lerReais(texto) {
@@ -32,10 +32,10 @@ export function porLocal(plantoes, nome) {
   const m = new Map();
   for (const p of plantoes) {
     const k = p.localId || p.localNome;
-    if (!m.has(k)) m.set(k, { nome: nome(p), lista: [] });
+    if (!m.has(k)) m.set(k, { id: k, nome: nome(p), lista: [] });
     m.get(k).lista.push(p);
   }
-  return [...m.values()].map((x) => ({ nome: x.nome, ...resumo(x.lista) })).sort((a, b) => b.total - a.total || b.horas - a.horas);
+  return [...m.values()].map((x) => ({ id: x.id, nome: x.nome, ...resumo(x.lista) })).sort((a, b) => b.total - a.total || b.horas - a.horas);
 }
 
 /** Feito e ainda não recebido, ou com data combinada de pagamento vencida. */
