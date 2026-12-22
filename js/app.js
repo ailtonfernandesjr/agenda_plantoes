@@ -1,5 +1,5 @@
 import * as D from './datas.js';
-import { reais, reaisCurto, paraCampo, lerReais, resumo, porLocal, horarioPadrao, valorPadrao } from './dinheiro.js';
+import { reais, reaisCurto, paraCampo, lerReais, resumo, porLocal, horarioPadrao, valorPadrao, valorSugerido, porHora, totalDe } from './dinheiro.js';
 import { criarEstado, novoId } from './estado.js';
 import { buscarLocais, rotas, tempo, viagem, PARTIDA, TIPOS_LOCAL, nomeLimpo, etiqueta, semAcento } from './locais.js';
 import { lerLista } from './colar.js';
@@ -209,20 +209,21 @@ function formLocal(l) {
 // ---------- Plantão: novo e edição usam as mesmas partes ----------
 const DURACOES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24, 36, 48];
 const passo = (nome, campo, meio) => `<div class="passo"><span>${nome}</span><div><button type="button" data-acao="passo" data-campo="${campo}" data-n="-1" aria-label="${nome}: diminuir">−</button><label>${meio}</label><button type="button" data-acao="passo" data-campo="${campo}" data-n="1" aria-label="${nome}: aumentar">+</button></div></div>`;
-let f = null, mexeuHora = false;
+let f = null, mexeuHora = false, manda = 'valor';   // manda: qual dos dois foi digitado por último, o total ('valor') ou o por hora ('hora')
 function formPlantao(p, data) {
   f = p ? { ...p } : { data: data ?? (ui.mes === mesAtual() ? D.hoje() : `${ui.mes}-01`), inicio: '07:00', horas: 12, localId: null, valor: null, recebidoEm: null, previsto: null, obs: '' };
-  mexeuHora = !!p;
+  mexeuHora = !!p; manda = 'valor';
   const u = usos(), freq = Object.keys(u).sort((a, b) => u[b] - u[a]).map((id) => localDe({ localId: id })).filter(Boolean).slice(0, 5);
   const partes = {
     Data: `<input type="date" name="data" aria-label="Data" value="${f.data}" required>`,
     Horário: `<div class="passos">${passo('Começa', 'inicio', `<b id="vInicio"></b><input type="time" name="inicio" aria-label="Hora de início" value="${f.inicio}" required>`)}${passo('Duração', 'horas', `<input name="horas" inputmode="decimal" autocomplete="off" aria-label="Duração em horas" value="${horasTxt(f.horas)}">`)}</div><p class="termina" id="termina"></p>`,
     Local: `<div class="lugares">${freq.map((l) => `<button type="button" data-acao="lugar" data-local="${esc(l.id)}" style="${cor(l.id)}">${esc(etiqueta(l))}</button>`).join('')}<button type="button" class="outro" data-acao="escolherlocal">${ic('lupa')}${freq.length ? 'Outro' : 'Buscar hospital ou UPA'}</button></div>`,
   };
-  const valor = `<label class="quanto"><span>R$</span><input name="valor" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Valor" value="${paraCampo(f.valor)}"></label>`;
+  const campo = (nome, rotulo, v) => `<label class="quanto"><i>${rotulo}</i><span>R$</span><input name="${nome}" inputmode="decimal" autocomplete="off" placeholder="0" value="${v}"></label>`;
+  const valor = `<div class="valores">${campo('hora', 'Por hora', '')}${campo('valor', 'Total', paraCampo(f.valor))}</div>`;
   const l = localDe(f);
   abrir('#dlgForm', `<form id="formPlantao" novalidate><header class="cab cheia"><div><h2 id="tituloForm"></h2><p id="subForm"></p></div>${fechar}</header><div class="corpo">
-    ${p ? `<div class="paga">${valor}<label class="chave"><input type="checkbox" name="recebido" ${f.recebidoEm ? 'checked' : ''}><span>Recebido</span></label></div><button type="button" class="recebi" id="usar" data-acao="usarnoform" hidden></button>${l ? linhaViagem(l) + botoesRota(l) : ''}
+    ${p ? `${valor}<button type="button" class="recebi" id="usar" data-acao="usarnoform" hidden></button><label class="chave"><input type="checkbox" name="recebido" ${f.recebidoEm ? 'checked' : ''}><span>Recebido</span></label>${l ? linhaViagem(l) + botoesRota(l) : ''}
       <div class="mudar" role="group" aria-label="Mudar">${['Horário', 'Data', 'Local'].map((n) => `<button type="button" data-acao="parte" data-parte="${n}" aria-expanded="false">${n}</button>`).join('')}</div>${['Horário', 'Data', 'Local'].map((n) => `<div class="parte" data-painel="${n}" hidden>${partes[n]}</div>`).join('')}`
     : Object.entries({ Local: partes.Local, Horário: partes.Horário, Valor: valor, Data: partes.Data }).map(([n, x]) => `<div class="parte"><h3>${n}</h3>${x}</div>`).join('')}
     <p class="nota" id="conflito" hidden></p></div>
@@ -239,7 +240,13 @@ function abrirParte(n) {
   }
 }
 const lerHoras = (t) => { const n = Number(String(t).replace(/[h\s]/gi, '').replace(',', '.')); return n > 0 && n <= 72 ? n : NaN; };
+function casarValores(x) {
+  if (!(f.horas > 0)) return;
+  if (manda === 'hora') x.valor.value = paraCampo(totalDe(lerReais(x.hora.value), f.horas));
+  else x.hora.value = paraCampo(porHora(lerReais(x.valor.value), f.horas));
+}
 function pintarForm() {
+  casarValores($('#formPlantao'));
   const x = $('#formPlantao'), d = { data: x.data.value, inicio: x.inicio.value, horas: f.horas }, ok = d.data && d.inicio && d.horas > 0;
   $$('[data-acao=lugar]', x).forEach((b) => b.setAttribute('aria-pressed', b.dataset.local === f.localId));
   const l = localDe(f), nome = l ? nomeLimpo(l) : f.localNome, fer = d.data && D.feriadoEm(d.data);
@@ -265,7 +272,7 @@ function porLocalNoForm(l) {
 function porDuracao(h) { f.horas = h; $('#formPlantao').horas.value = horasTxt(h); }
 function sugerirValor() {
   const x = $('#formPlantao'); if (f.id || (x.valor.value && !x.valor.dataset.auto)) return;
-  x.valor.value = paraCampo(valorPadrao(estado.plantoes(), f.localId, f.horas)); x.valor.dataset.auto = '1';
+  x.valor.value = paraCampo(valorSugerido(estado.plantoes(), f.localId, f.horas)); x.valor.dataset.auto = '1'; manda = 'valor';
 }
 function darPasso(b) {
   const x = $('#formPlantao'), n = Number(b.dataset.n); mexeuHora = true;
@@ -275,7 +282,7 @@ function darPasso(b) {
 }
 function salvarPlantao(x) {
   const valor = lerReais(x.valor.value);
-  const erro = !f.localId ? ['', 'Escolha o local.'] : !x.data.value ? ['data', 'Escolha a data.'] : !x.inicio.value ? ['inicio', 'Informe o início.'] : !(f.horas > 0) ? ['horas', 'A duração vai de 1 a 72 horas.'] : Number.isNaN(valor) ? ['valor', 'Escreva o valor como 1.200 ou 1.200,50.'] : null;
+  const erro = !f.localId ? ['', 'Escolha o local.'] : !x.data.value ? ['data', 'Escolha a data.'] : !x.inicio.value ? ['inicio', 'Informe o início.'] : !(f.horas > 0) ? ['horas', 'A duração vai de 1 a 72 horas.'] : Number.isNaN(manda === 'hora' ? lerReais(x.hora.value) : valor) ? [manda, 'Escreva o valor como 1.200 ou 1.200,50.'] : null;
   $('#erroForm').textContent = erro?.[1] ?? '';
   if (erro) { const c = erro[0] ? x[erro[0]] : $('.lugares button', x); const n = c.closest('[data-painel]'); if (n?.hidden) abrirParte(n.dataset.painel); c.focus(); return; }
   const { id: era, ...resto } = f, id = era ?? novoId(), pago = x.recebido ? x.recebido.checked : false;
@@ -343,7 +350,7 @@ const acoes = {
     if (!outro || estado.plantoes().some((p) => p.data === s)) abrirDia(s);
   },
   usarvalor: (b, p) => mudar([{ tipo: 'plantoes', id: p.id, novo: { ...p, valor: Number(b.dataset.v) } }], 'mudar valor', 'Valor salvo'),
-  usarnoform: (b) => { $('#formPlantao').valor.value = paraCampo(Number(b.dataset.v)); pintarForm(); },
+  usarnoform: (b) => { manda = 'valor'; $('#formPlantao').valor.value = paraCampo(Number(b.dataset.v)); pintarForm(); },
   passo: (b) => darPasso(b),
   abrir: (b, p) => formPlantao(p),
   abrirdodia: (b) => { $('#dlgDia').close(); formPlantao(estado.plantao(b.dataset.plantao)); },
@@ -374,14 +381,15 @@ document.addEventListener('input', (e) => {
   else if (x.id === 'textoColar') lerColados();
   else if (x.matches('.usar')) { colados[x.dataset.n].usar = x.checked; mostrarColados(); }
   else if (x.closest('#formPlantao')) {
+    $('#erroForm').textContent = '';
     if (x.name === 'horas') { mexeuHora = true; f.horas = lerHoras(x.value); sugerirValor(); }
     if (x.name === 'inicio') mexeuHora = true;
-    if (x.name === 'valor') delete x.dataset.auto;
+    if (x.name === 'valor' || x.name === 'hora') { manda = x.name; delete x.form.valor.dataset.auto; }
     pintarForm();
   }
 });
 document.addEventListener('click', (e) => { if (e.target.matches('.passo [type=time]')) { try { e.target.showPicker(); } catch { /* o navegador abre sozinho */ } } });
-document.addEventListener('focusin', (e) => { if (e.target.matches('[data-valor], [name=valor], [name=horas]')) e.target.select(); });
+document.addEventListener('focusin', (e) => { if (e.target.matches('[data-valor], [name=valor], [name=hora], [name=horas]')) e.target.select(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-valor]')) e.target.blur(); });
 document.addEventListener('change', (e) => { if (e.target.matches('[data-valor]')) salvarValor(e.target); });
 document.addEventListener('submit', (e) => {

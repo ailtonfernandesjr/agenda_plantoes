@@ -9,6 +9,7 @@ export const paraCampo = (c) => c == null ? '' : (c / 100).toLocaleString('pt-BR
 /** "1.200,50", "1200", "1.200", "R$ 1200.5" -> centavos. Vazio -> null; inválido -> NaN. */
 export function lerReais(texto) {
   let t = String(texto ?? '').replace(/R\$|\s/gi, '');
+  t = t.replace(/[,.]$/, '');                                // ainda digitando os centavos
   if (!t) return null;
   if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
   else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
@@ -59,3 +60,12 @@ export function horarioPadrao(plantoes, localId) {
 }
 /** Valor de costume para a mesma duração naquele local, em centavos. */
 export const valorPadrao = (plantoes, localId, horas) => comum(plantoes.filter((p) => p.localId === localId && p.horas === horas && p.valor != null).map((p) => p.valor)) ?? null;
+/** Sem valor de costume para essa duração, usa o valor por hora do plantão mais comum de lá. */
+export function valorSugerido(plantoes, localId, horas) {
+  const exato = valorPadrao(plantoes, localId, horas), h = horarioPadrao(plantoes, localId)?.horas;
+  const v = exato ?? (h ? valorPadrao(plantoes, localId, h) : null);
+  return v == null || exato != null ? v : horas > 0 ? Math.round(v / h * horas) : null;
+}
+/** Total e valor por hora andam juntos: o último digitado manda, o outro é calculado. */
+export const porHora = (total, horas) => (total > 0 ? Math.round(total / horas) : null);
+export const totalDe = (hora, horas) => (hora >= 0 && hora != null ? Math.round(hora * horas) : null);

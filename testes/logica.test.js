@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as D from '../js/datas.js';
-import { lerReais, resumo, situacao, horarioPadrao, valorPadrao } from '../js/dinheiro.js';
+import { lerReais, resumo, situacao, horarioPadrao, valorPadrao, valorSugerido, porHora, totalDe } from '../js/dinheiro.js';
 import { buscarLocais, rotas, nomeLimpo, etiqueta, viagem, PARTIDA } from '../js/locais.js';
 import { lerLista } from '../js/colar.js';
 import { criarEstado, juntar, normalizar } from '../js/estado.js';
@@ -174,4 +174,12 @@ test('horário e valor de costume do local', () => {
   assert.deepEqual(horarioPadrao(l, 'a'), { inicio: '07:00', horas: 12 }); assert.equal(horarioPadrao(l, 'x'), null);
   assert.equal(valorPadrao(l, 'a', 12), 140000); assert.equal(valorPadrao(l, 'a', 6), null); assert.equal(valorPadrao(l, 'b', 6), 70000);
   assert.equal(valorPadrao([p('07:00', 12, 1), p('07:00', 12, 2)], 'a', 12), 2, 'no empate vale o mais recente');
+});
+
+test('valor por hora e total se calculam um pelo outro', () => {
+  assert.equal(totalDe(12000, 12), 144000); assert.equal(porHora(140000, 12), 11667); assert.equal(totalDe(11667, 12), 140004); assert.equal(totalDe(10050, 7.5), 75375);
+  assert.equal(totalDe(null, 12), null); assert.equal(totalDe(NaN, 12), null); assert.equal(porHora(null, 12), null); assert.equal(porHora(NaN, 12), null);
+  assert.equal(lerReais('116,'), 11600);
+  const l = [{ inicio: '07:00', horas: 12, valor: 140000, localId: 'a' }, { inicio: '07:00', horas: 6, valor: null, localId: 'b' }];
+  assert.equal(valorSugerido(l, 'a', 12), 140000); assert.equal(valorSugerido(l, 'a', 6), 70000); assert.equal(valorSugerido(l, 'b', 12), null); assert.equal(valorSugerido(l, 'x', 12), null);
 });
