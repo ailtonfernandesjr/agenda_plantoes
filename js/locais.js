@@ -49,7 +49,7 @@ export function rotas(l) {
   };
 }
 // ---- Distância e tempo de carro ----
-/** Ponto de partida quando o aparelho não informa onde está. */
+/** Ponto de referência das distâncias. */
 export const PARTIDA = { lat: -23.418, lon: -51.936 };
 /** Estimativa a partir da linha reta: 25 km/h nos primeiros 6 km (cidade) e 75 km/h no resto. */
 export function viagem(de, l) {

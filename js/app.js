@@ -31,15 +31,15 @@ function locais() {
     const perto = base.find((b) => semAcento(b.cidade) === semAcento(l.cidade));   // sem coordenada própria: usa a da cidade
     r.push({ ...l, lat: perto?.lat, lon: perto?.lon });
   }
-  for (const l of r) { l.dist = l.km = l.min = undefined; Object.assign(l, viagem(ui.pos ?? PARTIDA, l)); }
+  for (const l of r) { l.dist = l.km = l.min = undefined; Object.assign(l, viagem(PARTIDA, l)); l.deVoce = ui.pos ? viagem(ui.pos, l) : {}; }
   return (memoLocais = r);
 }
 const localDe = (p) => locais().find((l) => l.id === p.localId) ?? (estado.dados.locais[p.localId]?.nome ? estado.dados.locais[p.localId] : undefined);
 const nomeLocal = (p) => { const l = localDe(p); return l ? nomeLimpo(l) : p.localNome; };
 const usos = () => { const u = {}; for (const p of estado.plantoes()) u[p.localId] = (u[p.localId] ?? 0) + 1; return u; };
-const trajeto = (l) => (l?.min ? `${tempo(l.min)}, ${l.km} km` : '');
-const deOnde = () => (ui.pos ? 'de onde você está' : 'da Av. Horácio Raccanello');
-const textoViagem = (l) => (l?.min ? `<b>${tempo(l.min)}</b>, ${l.km} km ${deOnde()}` : '');
+const deVoce = (l) => (l.deVoce?.km ? ` (${l.deVoce.km} km de você)` : '');
+const trajeto = (l) => (l?.min ? `${tempo(l.min)}, ${l.km} km${deVoce(l)}` : '');
+const textoViagem = (l) => (l?.min ? `<b>${tempo(l.min)}</b>, ${l.km} km do Gran Tower${deVoce(l)}` : '');
 const linhaViagem = (l) => `<p class="viagem" data-viagem="${esc(l.id)}">${textoViagem(l)}</p>`;
 /** A posição fica só na memória deste aparelho: não é guardada nem enviada. */
 let pediuPos = 0;
@@ -117,7 +117,7 @@ function linha(p, { proximo = false, mes = false } = {}) {
     <div class="lado"><label class="valor"><span>R$</span><input data-valor inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="+ valor" aria-label="Valor do plantão de ${D.dataCurta(p.data)}" value="${paraCampo(p.valor)}"></label>
       ${costume != null ? `<button class="recebi" data-acao="usarvalor" data-v="${costume}">Usar ${reais(costume)}</button>` : ''}
       ${p.recebidoEm || (feito && costume == null) ? `<button class="recebi" data-acao="receber" aria-pressed="${!!p.recebidoEm}">${p.recebidoEm ? `${ic('ok')}Recebido` : 'Recebi'}</button>` : ''}
-      ${proximo && l ? `<button class="recebi" data-acao="local" data-local="${esc(l.id)}">Rota${l.min ? `, ${tempo(l.min)}` : ''}</button>` : ''}</div></article>`;
+      ${proximo && l ? `<button class="recebi" data-acao="local" data-local="${esc(l.id)}">Rota${l.min ? `, ${tempo(l.deVoce.min ?? l.min)}` : ''}</button>` : ''}</div></article>`;
 }
 
 // ---------- Agenda ----------
@@ -161,7 +161,7 @@ function telaFinanceiro() {
 
 // ---------- Locais ----------
 const botaoNovoLocal = `<button type="button" class="bt" data-acao="novolocal">${ic('mais')}Novo local</button>`;
-const telaLocais = () => `<div class="estreita"><div class="buscar"><input type="search" id="buscaLocal" placeholder="Nome ou cidade" aria-label="Buscar local" value="${esc(ui.busca)}" autocomplete="off">${botaoNovoLocal}</div><p class="sub partida">Tempo de carro a partir ${deOnde()}</p><div id="listaLocais"></div></div>`;
+const telaLocais = () => `<div class="estreita"><div class="buscar"><input type="search" id="buscaLocal" placeholder="Nome ou cidade" aria-label="Buscar local" value="${esc(ui.busca)}" autocomplete="off">${botaoNovoLocal}</div><p class="sub partida">Tempo de carro a partir do Gran Tower</p><div id="listaLocais"></div></div>`;
 const itemLocal = (l, acao, cores) => `<button type="button" class="local" data-acao="${acao}" data-local="${esc(l.id)}"><i class="cor" style="${cores ? cor(l.id) : '--c:var(--linha)'}"></i><span><b>${esc(nomeLimpo(l))}</b><i>${esc([cidadeSeFalta(l), trajeto(l)].filter(Boolean).join(', ') || TIPOS_LOCAL[l.tipo])}</i></span>${ic('dir')}</button>`;
 function acharLocais(q, acao, max) {
   const u = usos(), meu = (l) => u[l.id] || l.tipo === 'meu' || l.editado, todos = locais();
