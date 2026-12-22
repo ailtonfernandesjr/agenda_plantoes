@@ -19,7 +19,7 @@ const estado = criarEstado(localStorage);
 const sinc = criarSincronia(estado, () => mostrarRede(), PROJETO);
 localStorage.removeItem('plantoes.sync');
 let base = [];                       // locais do CNES
-const ui = { aba: 'agenda', mes: mesAtual(), busca: '', quantos: 40, grupo: 'falta', tudo: false };
+const ui = { aba: 'agenda', mes: mesAtual(), busca: '', quantos: 40, grupo: 'proximos', tudo: false };
 
 // ---------- Locais e cores ----------
 let memoLocais = null, memoCores = null;
@@ -137,9 +137,8 @@ function telaAgenda() {
 
 // ---------- Financeiro ----------
 const GRUPOS = {
-  falta: ['Falta receber', (p) => !p.recebidoEm && D.fim(p) <= new Date(), 'Nada pendente. Todo plantão que você já fez está recebido.'],
   proximos: ['Próximos', (p) => !p.recebidoEm && D.fim(p) > new Date(), 'Nenhum plantão marcado.'],
-  recebidos: ['Recebido', (p) => !!p.recebidoEm, 'Nenhum plantão marcado como recebido.'],
+  falta: ['Falta receber', (p) => !p.recebidoEm && D.fim(p) <= new Date(), 'Nada pendente. Todo plantão que você já fez está recebido.'],
 };
 /** Até 12 meses seguidos, terminando no último com plantão (ou no mês que vem). */
 function mesesDoGrafico(todos) {
@@ -150,14 +149,13 @@ function mesesDoGrafico(todos) {
 }
 function telaFinanceiro() {
   const todos = estado.plantoes(), [, teste, vazio] = GRUPOS[ui.grupo], lista = todos.filter(teste), r = resumo(lista), max6 = ui.tudo ? Infinity : 6;
-  if (ui.grupo === 'recebidos') lista.reverse();
   const meses = mesesDoGrafico(todos).map((am) => ({ am, nome: D.MESES[Number(am.slice(5)) - 1], ...resumo(todos.filter((p) => p.data.startsWith(am))) }));
   const max = Math.max(...meses.map((m) => m.total)), locs = porLocal(todos, nomeLocal), geral = resumo(todos).total;
   return `<div class="fin"><div>
     <div class="contas" role="group" aria-label="Mostrar">${Object.entries(GRUPOS).map(([k, [n, f]]) => { const ps = todos.filter(f); return `<button data-acao="grupo" data-g="${k}" aria-pressed="${ui.grupo === k}"><span>${n}</span><b>${reais(resumo(ps).total)}</b><i>${plural(ps.length, 'plantão', 'plantões')}</i></button>`; }).join('')}</div>
     <section class="lista">${r.semValor ? `<p class="sub">${plural(r.semValor, 'plantão sem valor, fora', 'plantões sem valor, fora')} da soma</p>` : ''}${lista.slice(0, max6).map((p) => linha(p, { mes: true })).join('') || `<p class="sub vago">${vazio}</p>`}${lista.length > max6 ? `<button class="bt" data-acao="vertudo">Ver os ${lista.length}</button>` : ''}</section></div><div>
-    ${geral ? `<section class="bloco"><h2>Por mês<span class="chave-cor"><i class="r"></i>recebido <i class="p"></i>a receber</span></h2>
-      <div class="graf" style="grid-template-columns:repeat(${meses.length},minmax(0,1fr))">${meses.map((m, i) => { const p = m.pendente + m.futuro, h = (v) => `height:${(v / max * 100).toFixed(2)}%`; return `<button data-acao="vermes" data-am="${m.am}" aria-label="${m.nome} de ${m.am.slice(0, 4)}: recebido ${reais(m.recebido)}, a receber ${reais(p)}" title="Recebido ${reais(m.recebido)}\nA receber ${reais(p)}"><span class="cols">${m.total ? `<em>${reaisCurto(m.total)}</em>` : ''}${p ? `<i class="p" style="${h(p)}"></i>` : ''}${m.recebido ? `<i class="r" style="${h(m.recebido)}"></i>` : ''}</span><span>${m.nome.slice(0, 3)}</span><small>${i === 0 || m.am.endsWith('-01') ? m.am.slice(0, 4) : ' '}</small></button>`; }).join('')}</div></section>` : ''}
+    ${geral ? `<section class="bloco"><h2>Por mês<span class="chave-cor"><i class="r"></i>recebido <i class="p"></i>previsto</span></h2>
+      <div class="graf" style="grid-template-columns:repeat(${meses.length},minmax(0,1fr))">${meses.map((m, i) => { const cheio = m.total && m.recebido === m.total, diz = `Recebido ${reais(m.recebido)} de ${reais(m.total)} previstos`; return `<button data-acao="vermes" data-am="${m.am}" aria-label="${m.nome} de ${m.am.slice(0, 4)}: ${diz}" title="${diz}"><span class="cols">${m.total ? `<span class="barra ${cheio ? 'toda' : ''}" style="height:${(m.total / max * 100).toFixed(2)}%"><em>${cheio ? '' : `<span>${reaisCurto(m.total)}</span>`}${m.recebido ? `<b>${reaisCurto(m.recebido)}</b>` : ''}</em><i style="height:${(m.recebido / m.total * 100).toFixed(2)}%"></i></span>` : ''}</span><span>${m.nome.slice(0, 3)}</span><small>${i === 0 || m.am.endsWith('-01') ? m.am.slice(0, 4) : ' '}</small></button>`; }).join('')}</div></section>` : ''}
     ${locs.length ? `<section class="bloco"><h2>Por local</h2>${locs.map((x) => `<div class="fatia" style="${cor(x.id)}"><p><b>${esc(x.nome)}</b><span>${x.total ? `${reais(x.total)} em ` : ''}${horasTxt(x.horas)}</span></p>${x.total ? `<i style="width:${x.total / geral * 100}%"></i>` : ''}</div>`).join('')}</section>` : ''}</div></div>`;
 }
 
