@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as D from '../js/datas.js';
-import { lerReais, resumo, situacao } from '../js/dinheiro.js';
+import { lerReais, resumo, situacao, horarioPadrao, valorPadrao } from '../js/dinheiro.js';
 import { buscarLocais, rotas, nomeLimpo, etiqueta, viagem, PARTIDA } from '../js/locais.js';
 import { lerLista } from '../js/colar.js';
 import { criarEstado, juntar, normalizar } from '../js/estado.js';
@@ -166,4 +166,12 @@ test('estimativa de viagem', () => {
   assert.ok(de('santa casa londrina', { lat: -23.31, lon: -51.16 }).min < 5);
   assert.ok(viagem(PARTIDA, { destino: '-23.31, -51.16' }).km > 90); assert.deepEqual(viagem(PARTIDA, {}), {});
   assert.ok(locais.every((l) => l.lat && l.lon && viagem(PARTIDA, l).min <= 240));
+});
+
+test('horário e valor de costume do local', () => {
+  const p = (inicio, horas, valor, localId = 'a') => ({ inicio, horas, valor, localId });
+  const l = [p('07:00', 12, 140000), p('07:00', 12, 140000), p('19:00', 12, 160000), p('07:00', 6, null), p('13:00', 6, 70000, 'b')];
+  assert.deepEqual(horarioPadrao(l, 'a'), { inicio: '07:00', horas: 12 }); assert.equal(horarioPadrao(l, 'x'), null);
+  assert.equal(valorPadrao(l, 'a', 12), 140000); assert.equal(valorPadrao(l, 'a', 6), null); assert.equal(valorPadrao(l, 'b', 6), 70000);
+  assert.equal(valorPadrao([p('07:00', 12, 1), p('07:00', 12, 2)], 'a', 12), 2, 'no empate vale o mais recente');
 });

@@ -1,6 +1,6 @@
 import * as D from './datas.js';
-import { reais, reaisCurto, paraCampo, lerReais, resumo, porLocal } from './dinheiro.js';
-import { criarEstado, novoId, normalizar } from './estado.js';
+import { reais, reaisCurto, paraCampo, lerReais, resumo, porLocal, horarioPadrao, valorPadrao } from './dinheiro.js';
+import { criarEstado, novoId } from './estado.js';
 import { buscarLocais, rotas, tempo, viagem, PARTIDA, TIPOS_LOCAL, nomeLimpo, etiqueta, semAcento } from './locais.js';
 import { lerLista } from './colar.js';
 import { criarSincronia } from './sincronia.js';
@@ -16,10 +16,10 @@ const horasTxt = (h) => `${h.toLocaleString('pt-BR', { maximumFractionDigits: 2 
 const mesAtual = () => D.hoje().slice(0, 7);
 
 const estado = criarEstado(localStorage);
-const sinc = criarSincronia(estado, () => { topo(); mostrarNuvem(); }, PROJETO);
+const sinc = criarSincronia(estado, () => mostrarRede(), PROJETO);
 localStorage.removeItem('plantoes.sync');
 let base = [];                       // locais do CNES
-const ui = { aba: 'agenda', mes: mesAtual(), busca: '', quantos: 40 };
+const ui = { aba: 'agenda', mes: mesAtual(), busca: '', quantos: 40, grupo: 'falta', tudo: false };
 
 // ---------- Locais e cores ----------
 let memoLocais = null, memoCores = null;
@@ -31,7 +31,7 @@ function locais() {
     const perto = base.find((b) => semAcento(b.cidade) === semAcento(l.cidade));   // sem coordenada própria: usa a da cidade
     r.push({ ...l, lat: perto?.lat, lon: perto?.lon });
   }
-  for (const l of r) { l.km = l.min = undefined; Object.assign(l, viagem(ui.pos ?? PARTIDA, l)); }
+  for (const l of r) { l.dist = l.km = l.min = undefined; Object.assign(l, viagem(ui.pos ?? PARTIDA, l)); }
   return (memoLocais = r);
 }
 const localDe = (p) => locais().find((l) => l.id === p.localId) ?? (estado.dados.locais[p.localId]?.nome ? estado.dados.locais[p.localId] : undefined);
@@ -64,21 +64,24 @@ const cidadeSeFalta = (l) => (l?.cidade && !semAcento(nomeLimpo(l)).includes(sem
 // ---------- Moldura ----------
 const ABAS = [['agenda', 'cal', 'Agenda'], ['financeiro', 'dinheiro', 'Financeiro'], ['locais', 'pino', 'Locais']];
 function topo() {
-  $('#abas').innerHTML = ABAS.map(([id, i, n]) => `<button data-acao="aba" data-aba="${id}" ${ui.aba === id ? 'aria-current="page"' : ''}>${ic(i)}<span>${n}</span></button>`).join('') + `<button class="novo" data-acao="novo" aria-label="Novo plantão">${ic('mais')}<span>Plantão</span></button>`;
-  const d = estado.podeDesfazer, f = sinc.st.fase;
-  $('#titulo').innerHTML = ['agenda', 'financeiro'].includes(ui.aba)
+  $('#abas').innerHTML = ABAS.map(([id, i, n]) => `<button data-acao="aba" data-aba="${id}" ${ui.aba === id ? 'aria-current="page"' : ''}>${ic(i)}<span>${n}</span></button>`).join('');
+  const d = estado.podeDesfazer, agenda = ui.aba === 'agenda';
+  $('#titulo').innerHTML = agenda
     ? `<div class="mes"><h1 aria-live="polite">${D.MESES[Number(ui.mes.slice(5)) - 1]}</h1><p>${ui.mes.slice(0, 4)}${ui.mes !== mesAtual() ? '<button class="volta" data-acao="mes" data-n="0">Hoje</button>' : ''}</p></div><span class="passa"><button class="icone" data-acao="mes" data-n="-1" aria-label="Mês anterior">${ic('esq')}</button><button class="icone" data-acao="mes" data-n="1" aria-label="Próximo mês">${ic('dir')}</button></span>`
-    : `<h1>${ui.aba === 'locais' ? 'Locais' : 'Ajustes'}</h1>`;
-  $('#topoAcoes').innerHTML = `
-    ${d ? `<button class="icone" data-acao="desfazer" aria-label="Desfazer: ${esc(d)}" title="Desfazer: ${esc(d)}">${ic('desfazer')}</button>` : ''}
-    <button class="icone" data-acao="aba" data-aba="ajustes" ${ui.aba === 'ajustes' ? 'aria-current="page"' : ''} aria-label="Ajustes${f === 'erro' ? ' (a nuvem está com erro)' : ''}" title="Ajustes">${ic('ajustes')}${f === 'desligado' ? '' : `<i class="ponto ${f}"></i>`}</button>`;
+    : `<h1>${ui.aba === 'locais' ? 'Locais' : 'Financeiro'}</h1>`;
+  $('#topoAcoes').innerHTML = `<button class="icone" data-acao="desfazer" ${d ? `aria-label="Desfazer: ${esc(d)}" title="Desfazer: ${esc(d)}"` : 'style="visibility:hidden"'}>${ic('desfazer')}</button>${agenda ? `<button class="novo" data-acao="novo" aria-label="Novo plantão">${ic('mais')}<span>Plantão</span></button>` : ''}`;
+}
+/** Faixa fina no topo, só quando há algo a dizer. */
+function mostrarRede() {
+  const s = sinc.st, e = $('#rede');
+  if (s.fase === 'rodando' && navigator.onLine) return;       // espera o resultado para não piscar
+  e.textContent = !navigator.onLine || s.semRede ? 'Offline, atualiza quando a internet voltar' : s.fase === 'erro' ? 'A nuvem não respondeu. Está salvo neste aparelho e vou tentar de novo' : '';
 }
 function desenhar() {
   adiado = false;
   topo();
-  $('#tela').innerHTML = { agenda: telaAgenda, financeiro: telaFinanceiro, locais: telaLocais, ajustes: telaAjustes }[ui.aba]();
+  $('#tela').innerHTML = { agenda: telaAgenda, financeiro: telaFinanceiro, locais: telaLocais }[ui.aba]();
   if (ui.aba === 'locais') listarLocais();
-  if (ui.aba === 'ajustes') mostrarNuvem();
   caber();
 }
 /** Diminui a letra das etiquetas compridas até caberem no dia. */
@@ -86,7 +89,7 @@ function caber() {
   for (const e of $$('.dia .et, .dia .fer')) { e.style.fontSize = ''; let t = parseFloat(getComputedStyle(e).fontSize); while (e.scrollWidth > e.clientWidth && t > (e.className === 'et' ? 9.5 : 8)) e.style.fontSize = `${t -= .5}px`; }
 }
 // Redesenhar no meio de um toque ou de uma digitação faria perder o toque ou o texto: espera terminar.
-let adiado = false, apertado = false;
+let adiado = false, apertado = false, engolir = false;   // engolir: o toque era um arrasto, não um clique
 const digitando = () => document.activeElement?.matches('#tela input');
 const tentar = () => { if (adiado && !apertado && !digitando()) { const y = scrollY; desenhar(); scrollTo(0, y); } };
 const redesenhar = () => { adiado = true; setTimeout(tentar); };
@@ -107,11 +110,13 @@ function mudar(mudancas, rotulo, texto) { estado.aplicar(mudancas, rotulo); avis
 // ---------- Linha de plantão ----------
 function linha(p, { proximo = false, mes = false } = {}) {
   const l = localDe(p), d = D.deIso(p.data), feito = D.fim(p) <= new Date(), cid = cidadeSeFalta(l);
+  const costume = p.valor == null ? valorPadrao(estado.plantoes(), p.localId, p.horas) : null, ano = p.data.slice(0, 4);
   return `<article class="plantao ${p.recebidoEm ? 'pago' : ''}" data-id="${esc(p.id)}" style="${cor(p.localId)}">
-    <button class="abre" data-acao="abrir"><span class="quando"><b>${d.getDate()}</b><i>${mes ? D.MESES[d.getMonth()].slice(0, 3) : D.DIAS_CURTOS[d.getDay()]}</i></span>
+    <button class="abre" data-acao="abrir"><span class="quando"><b>${d.getDate()}</b><i>${mes ? D.MESES[d.getMonth()].slice(0, 3) + (ano === D.hoje().slice(0, 4) ? '' : `/${ano.slice(2)}`) : D.DIAS_CURTOS[d.getDay()]}</i></span>
       <span class="oque"><b>${esc(nomeLocal(p))}</b>${cid ? `<i>${esc(cid)}</i>` : ''}<i>${horario(p)}</i>${proximo ? `<i class="falta">${D.falta(p.data)}</i>` : ''}</span></button>
     <div class="lado"><label class="valor"><span>R$</span><input data-valor inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="+ valor" aria-label="Valor do plantão de ${D.dataCurta(p.data)}" value="${paraCampo(p.valor)}"></label>
-      ${p.recebidoEm || feito ? `<button class="recebi" data-acao="receber" aria-pressed="${!!p.recebidoEm}">${p.recebidoEm ? `${ic('ok')}Recebido` : 'Recebi'}</button>` : ''}
+      ${costume != null ? `<button class="recebi" data-acao="usarvalor" data-v="${costume}">Usar ${reais(costume)}</button>` : ''}
+      ${p.recebidoEm || (feito && costume == null) ? `<button class="recebi" data-acao="receber" aria-pressed="${!!p.recebidoEm}">${p.recebidoEm ? `${ic('ok')}Recebido` : 'Recebi'}</button>` : ''}
       ${proximo && l ? `<button class="recebi" data-acao="local" data-local="${esc(l.id)}">Rota${l.min ? `, ${tempo(l.min)}` : ''}</button>` : ''}</div></article>`;
 }
 
@@ -119,10 +124,9 @@ function linha(p, { proximo = false, mes = false } = {}) {
 function telaAgenda() {
   const todos = estado.plantoes(), doMes = todos.filter((p) => p.data.startsWith(ui.mes)), hoje = D.hoje();
   const dias = D.gradeDoMes(ui.mes).map((s) => {
-    if (!s.startsWith(ui.mes)) return '<span class="dia fora"></span>';
-    const ps = doMes.filter((p) => p.data === s), fer = D.feriadoEm(s);
+    const ps = todos.filter((p) => p.data === s), fer = D.feriadoEm(s), fora = !s.startsWith(ui.mes);
     const fala = `${D.diaTitulo(s)}${fer ? `, ${fer.nome}` : ''}, ${ps.length ? ps.map((p) => `${nomeLocal(p)} ${D.faixa(p)}`).join(', ') : 'livre, adicionar plantão'}`;
-    return `<button class="dia ${ps.length ? 'tem' : ''} ${s === hoje ? 'hoje' : ''}" ${ps.length ? `style="${cor(ps[0].localId)}"` : ''} data-acao="dia" data-dia="${s}" aria-label="${esc(fala)}"><span class="cima"><span class="n">${Number(s.slice(8))}</span>${ps.length && ps.every((p) => p.recebidoEm) ? ic('ok') : ''}</span>${fer ? `<span class="fer">${esc(fer.curto)}</span>` : ''}
+    return `<button class="dia ${fora ? 'fora' : ''} ${ps.length ? 'tem' : ''} ${s === hoje ? 'hoje' : ''}" ${ps.length ? `style="${cor(ps[0].localId)}"` : ''} data-acao="dia" data-dia="${s}" aria-label="${esc(fala)}"><span class="cima"><span class="n">${Number(s.slice(8))}</span>${ps.length && ps.every((p) => p.recebidoEm) ? ic('ok') : ''}</span>${fer ? `<span class="fer">${esc(fer.curto)}</span>` : ''}
       ${ps.map((p) => { const l = localDe(p); return `<span class="pl" style="${cor(p.localId)}"><b class="et">${esc(l ? etiqueta(l) : p.localNome)}</b><i>${D.faixaMini(p)}</i></span>`; }).join('')}</button>`;
   }).join('');
   const r = resumo(doMes), prox = todos.find((p) => D.fim(p) > new Date())?.id;
@@ -132,44 +136,44 @@ function telaAgenda() {
 }
 
 // ---------- Financeiro ----------
+const GRUPOS = {
+  falta: ['Falta receber', (p) => !p.recebidoEm && D.fim(p) <= new Date(), 'Nada pendente. Todo plantão que você já fez está recebido.'],
+  proximos: ['Próximos', (p) => !p.recebidoEm && D.fim(p) > new Date(), 'Nenhum plantão marcado.'],
+  recebidos: ['Recebido', (p) => !!p.recebidoEm, 'Nenhum plantão marcado como recebido.'],
+};
+/** Até 12 meses seguidos, terminando no último com plantão (ou no mês que vem). */
+function mesesDoGrafico(todos) {
+  const atual = mesAtual(), ult = todos.at(-1)?.data.slice(0, 7) ?? atual, pri = todos[0]?.data.slice(0, 7) ?? atual;
+  let fim = D.somaMes(atual, 1); if (ult > fim) fim = ult < D.somaMes(atual, 11) ? ult : D.somaMes(atual, 11);
+  const r = [fim]; while (r.length < 12 && (r.length < 6 || r[0] > pri)) r.unshift(D.somaMes(r[0], -1));
+  return r;
+}
 function telaFinanceiro() {
-  const todos = estado.plantoes(), doMes = todos.filter((p) => p.data.startsWith(ui.mes)), r = resumo(doMes), ano = ui.mes.slice(0, 4), falta = r.pendente + r.futuro;
-  const comValor = doMes.filter((p) => p.valor != null).reduce((s, p) => s + p.horas, 0);
-  const meses = D.MESES.map((nome, i) => { const am = `${ano}-${String(i + 1).padStart(2, '0')}`; return { am, nome, ...resumo(todos.filter((p) => p.data.startsWith(am))) }; });
-  const max = Math.max(...meses.map((m) => m.total)), locs = porLocal(doMes, nomeLocal);
-  const devem = todos.filter((p) => !p.recebidoEm && D.fim(p) <= new Date());
+  const todos = estado.plantoes(), [, teste, vazio] = GRUPOS[ui.grupo], lista = todos.filter(teste), r = resumo(lista), max6 = ui.tudo ? Infinity : 6;
+  if (ui.grupo === 'recebidos') lista.reverse();
+  const meses = mesesDoGrafico(todos).map((am) => ({ am, nome: D.MESES[Number(am.slice(5)) - 1], ...resumo(todos.filter((p) => p.data.startsWith(am))) }));
+  const max = Math.max(...meses.map((m) => m.total)), locs = porLocal(todos, nomeLocal), geral = resumo(todos).total;
   return `<div class="fin"><div>
-    <section class="total"><p class="grande">${reais(r.total)}</p>
-      <div class="barra">${r.recebido ? `<i class="r" style="flex:${r.recebido}"></i>` : ''}${falta ? `<i class="p" style="flex:${falta}"></i>` : ''}</div>
-      <div class="partes"><p class="r"><span>Recebido</span><b>${reais(r.recebido)}</b></p><p class="p"><span>A receber</span><b>${reais(falta)}</b></p></div>
-      <p class="sub">${horasTxt(r.horas)}${comValor && r.total ? `, ${reais(r.total / comValor)} por hora` : ''}${r.semValor ? `<br><button class="elo" data-acao="aba" data-aba="agenda">${plural(r.semValor, 'plantão', 'plantões')} sem valor</button>` : ''}</p></section>
-    <section class="bloco"><h2>${ano}<span>${reais(meses.reduce((s, m) => s + m.total, 0))}</span></h2>
-      <div class="graf">${meses.map((m) => { const p = m.pendente + m.futuro, h = (v) => `height:${max ? (v / max * 100).toFixed(2) : 0}%`; return `<button data-acao="mes" data-am="${m.am}" ${m.am === ui.mes ? 'aria-current="true"' : ''} aria-label="${m.nome}: recebido ${reais(m.recebido)}, a receber ${reais(p)}" title="Recebido ${reais(m.recebido)}\nA receber ${reais(p)}"><span class="cols">${m.total ? `<em>${reaisCurto(m.total)}</em>` : ''}${p ? `<i class="p" style="${h(p)}"></i>` : ''}${m.recebido ? `<i class="r" style="${h(m.recebido)}"></i>` : ''}</span><span>${m.nome.slice(0, 3)}</span></button>`; }).join('')}</div></section>
-    ${locs.length > 1 ? `<section class="bloco"><h2>Por local</h2>${locs.map((x) => `<div class="fatia" style="${cor(x.id)}"><p><b>${esc(x.nome)}</b><span>${reais(x.total)} em ${horasTxt(x.horas)}</span></p><i style="width:${r.total ? x.total / r.total * 100 : 0}%"></i></div>`).join('')}</section>` : ''}</div><div>
-    ${devem.length ? `<section class="bloco lista"><h2>Falta receber<span>${reais(resumo(devem).total)}</span></h2>${devem.map((p) => linha(p, { mes: true })).join('')}</section>` : ''}</div></div>`;
+    <div class="contas" role="group" aria-label="Mostrar">${Object.entries(GRUPOS).map(([k, [n, f]]) => { const ps = todos.filter(f); return `<button data-acao="grupo" data-g="${k}" aria-pressed="${ui.grupo === k}"><span>${n}</span><b>${reais(resumo(ps).total)}</b><i>${plural(ps.length, 'plantão', 'plantões')}</i></button>`; }).join('')}</div>
+    <section class="lista">${r.semValor ? `<p class="sub">${plural(r.semValor, 'plantão sem valor, fora', 'plantões sem valor, fora')} da soma</p>` : ''}${lista.slice(0, max6).map((p) => linha(p, { mes: true })).join('') || `<p class="sub vago">${vazio}</p>`}${lista.length > max6 ? `<button class="bt" data-acao="vertudo">Ver os ${lista.length}</button>` : ''}</section></div><div>
+    ${geral ? `<section class="bloco"><h2>Por mês<span class="chave-cor"><i class="r"></i>recebido <i class="p"></i>a receber</span></h2>
+      <div class="graf" style="grid-template-columns:repeat(${meses.length},minmax(0,1fr))">${meses.map((m, i) => { const p = m.pendente + m.futuro, h = (v) => `height:${(v / max * 100).toFixed(2)}%`; return `<button data-acao="vermes" data-am="${m.am}" aria-label="${m.nome} de ${m.am.slice(0, 4)}: recebido ${reais(m.recebido)}, a receber ${reais(p)}" title="Recebido ${reais(m.recebido)}\nA receber ${reais(p)}"><span class="cols">${m.total ? `<em>${reaisCurto(m.total)}</em>` : ''}${p ? `<i class="p" style="${h(p)}"></i>` : ''}${m.recebido ? `<i class="r" style="${h(m.recebido)}"></i>` : ''}</span><span>${m.nome.slice(0, 3)}</span><small>${i === 0 || m.am.endsWith('-01') ? m.am.slice(0, 4) : ' '}</small></button>`; }).join('')}</div></section>` : ''}
+    ${locs.length ? `<section class="bloco"><h2>Por local</h2>${locs.map((x) => `<div class="fatia" style="${cor(x.id)}"><p><b>${esc(x.nome)}</b><span>${x.total ? `${reais(x.total)} em ` : ''}${horasTxt(x.horas)}</span></p>${x.total ? `<i style="width:${x.total / geral * 100}%"></i>` : ''}</div>`).join('')}</section>` : ''}</div></div>`;
 }
 
 // ---------- Locais ----------
-const telaLocais = () => `<div class="estreita"><input type="search" id="buscaLocal" placeholder="Hospital, UPA ou cidade" aria-label="Buscar local" value="${esc(ui.busca)}" autocomplete="off"><p class="sub partida">Tempo de carro a partir ${deOnde()}</p><div id="listaLocais"></div></div>`;
+const botaoNovoLocal = `<button type="button" class="bt" data-acao="novolocal">${ic('mais')}Novo local</button>`;
+const telaLocais = () => `<div class="estreita"><div class="buscar"><input type="search" id="buscaLocal" placeholder="Nome ou cidade" aria-label="Buscar local" value="${esc(ui.busca)}" autocomplete="off">${botaoNovoLocal}</div><p class="sub partida">Tempo de carro a partir ${deOnde()}</p><div id="listaLocais"></div></div>`;
 const itemLocal = (l, acao, cores) => `<button type="button" class="local" data-acao="${acao}" data-local="${esc(l.id)}"><i class="cor" style="${cores ? cor(l.id) : '--c:var(--linha)'}"></i><span><b>${esc(nomeLimpo(l))}</b><i>${esc([cidadeSeFalta(l), trajeto(l)].filter(Boolean).join(', ') || TIPOS_LOCAL[l.tipo])}</i></span>${ic('dir')}</button>`;
 function acharLocais(q, acao, max) {
   const u = usos(), meu = (l) => u[l.id] || l.tipo === 'meu' || l.editado, todos = locais();
-  const mostra = (r) => r.slice(0, max).map((l) => itemLocal(l, acao, u[l.id])).join('');
-  const novo = '<button type="button" class="bt" data-acao="novolocal">Cadastrar outro local</button>';
-  if (q.trim()) { const r = buscarLocais(todos, q, { usos: u, exato: true }); return `${r.length ? mostra(r) : '<p class="sub vago">Nenhum local com esse nome.</p>'}${novo}`; }
-  const meus = todos.filter(meu).sort((a, b) => (u[b.id] ?? 0) - (u[a.id] ?? 0)), outros = todos.filter((l) => !meu(l)).sort((a, b) => /dia|ubs|samu/.test(a.tipo) - /dia|ubs|samu/.test(b.tipo) || (a.min ?? 999) - (b.min ?? 999));
-  return `${meus.length ? `<h2>Seus locais</h2>${mostra(meus)}<h2>Outros</h2>` : ''}${mostra(outros)}${outros.length > max ? '<button type="button" class="bt" data-acao="maislocais">Mostrar mais</button>' : ''}${novo}`;
+  const perto = (a, b) => (a.dist ?? 9999) - (b.dist ?? 9999), mais = (r) => (r.length > max ? '<button type="button" class="bt" data-acao="maislocais">Mostrar mais</button>' : '');
+  const mostra = (r) => r.sort(perto).slice(0, max).map((l) => itemLocal(l, acao, u[l.id])).join('');
+  if (q.trim()) { const r = buscarLocais(todos, q, { usos: u, exato: true }); return r.length ? mostra(r) + mais(r) : '<p class="sub vago">Nenhum local com esse nome.</p>'; }
+  const meus = todos.filter(meu), outros = todos.filter((l) => !meu(l));
+  return `${meus.length ? `<h2>Seus locais</h2>${mostra(meus)}<h2>Outros</h2>` : ''}${mostra(outros)}${mais(outros)}`;
 }
 const listarLocais = () => { $('#listaLocais').innerHTML = acharLocais(ui.busca, 'local', ui.quantos); };
-
-// ---------- Ajustes ----------
-const telaAjustes = () => `<div class="estreita"><section class="bloco"><h2>Nuvem</h2><div id="nuvem"></div></section>
-  <section class="bloco"><h2>Cópia de segurança</h2><div class="botoes"><button class="bt" data-acao="exportar">Baixar cópia</button><button class="bt" data-acao="importar">Restaurar cópia</button></div><input type="file" id="arquivo" accept="application/json,.json" hidden></section></div>`;
-function mostrarNuvem() {
-  const alvo = $('#nuvem'), s = sinc.st;
-  if (alvo) alvo.innerHTML = s.fase === 'erro' ? `<p class="erro" role="alert">${esc(s.erro)}</p><button class="bt" data-acao="sincronizar">Tentar de novo</button>`
-    : `<p class="nuvem"><i class="ponto ${s.fase}"></i>${s.fase === 'desligado' ? 'Salvo só neste aparelho.' : s.quando ? `Tudo salvo às ${new Date(s.quando).toLocaleTimeString('pt-BR', { timeStyle: 'short' })}` : 'Salvando…'}</p>`;
-}
 
 // ---------- Diálogos ----------
 function abrir(id, html) { const d = $(id); if (d.contains(aviso)) document.body.append(aviso); d.innerHTML = html; if (!d.open) d.showModal(); return d; }
@@ -184,13 +188,13 @@ function abrirDia(s) {
   abrir('#dlgDia', `${cab('tituloDia', D.diaTitulo(s), esc(D.feriadoEm(s)?.nome ?? ''))}<div class="corpo opcoes">${ps.map((p) => `<button class="local" data-acao="abrirdodia" data-plantao="${esc(p.id)}"><i class="cor" style="${cor(p.localId)}"></i><span><b>${esc(nomeLocal(p))}</b><i>${D.faixa(p)}</i></span>${ic('dir')}</button>`).join('')}<button class="bt" data-acao="novo" data-dia="${s}">Adicionar outro</button></div>`);
 }
 
-let aoEscolher = null;
+let aoEscolher = null, quantosEscolher = 40;
 function escolherLocal(f, q = '') {
-  aoEscolher = f;
-  abrir('#dlgEscolher', `${cab('tituloEscolher', 'Onde?')}<div class="busca"><input type="search" id="buscaEscolher" placeholder="Hospital, UPA ou cidade" aria-label="Buscar local" autocomplete="off" value="${esc(q)}"></div><div class="corpo opcoes" id="listaEscolher"></div>`);
+  aoEscolher = f; quantosEscolher = 40;
+  abrir('#dlgEscolher', `${cab('tituloEscolher', 'Onde?')}<div class="busca buscar"><input type="search" id="buscaEscolher" placeholder="Nome ou cidade" aria-label="Buscar local" autocomplete="off" value="${esc(q)}">${botaoNovoLocal}</div><div class="corpo opcoes" id="listaEscolher"></div>`);
   listarEscolher(); $('#buscaEscolher').focus();
 }
-const listarEscolher = () => { $('#listaEscolher').innerHTML = acharLocais($('#buscaEscolher').value, 'escolhido', 40); };
+const listarEscolher = () => { $('#listaEscolher').innerHTML = acharLocais($('#buscaEscolher').value, 'escolhido', quantosEscolher); };
 
 let fLocal = null;
 function formLocal(l) {
@@ -205,7 +209,8 @@ function formLocal(l) {
 }
 
 // ---------- Plantão: novo e edição usam as mesmas partes ----------
-const INICIOS = ['07:00', '13:00', '19:00'], DURACOES = [6, 8, 12, 24];
+const DURACOES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24, 36, 48];
+const passo = (nome, campo, meio) => `<div class="passo"><span>${nome}</span><div><button type="button" data-acao="passo" data-campo="${campo}" data-n="-1" aria-label="${nome}: diminuir">−</button><label>${meio}</label><button type="button" data-acao="passo" data-campo="${campo}" data-n="1" aria-label="${nome}: aumentar">+</button></div></div>`;
 let f = null, mexeuHora = false;
 function formPlantao(p, data) {
   f = p ? { ...p } : { data: data ?? (ui.mes === mesAtual() ? D.hoje() : `${ui.mes}-01`), inicio: '07:00', horas: 12, localId: null, valor: null, recebidoEm: null, previsto: null, obs: '' };
@@ -213,14 +218,13 @@ function formPlantao(p, data) {
   const u = usos(), freq = Object.keys(u).sort((a, b) => u[b] - u[a]).map((id) => localDe({ localId: id })).filter(Boolean).slice(0, 5);
   const partes = {
     Data: `<input type="date" name="data" aria-label="Data" value="${f.data}" required>`,
-    Horário: `<div class="opc" role="group" aria-label="Início">${INICIOS.map((h) => `<button type="button" data-acao="inicio" data-v="${h}">${D.horaBreve(h)}</button>`).join('')}<input type="time" name="inicio" aria-label="Outro início" value="${f.inicio}" required></div>
-      <div class="opc" role="group" aria-label="Duração">${DURACOES.map((h) => `<button type="button" data-acao="duracao" data-v="${h}">${h}h</button>`).join('')}<input name="horas" inputmode="decimal" aria-label="Outra duração, em horas" placeholder="outra" value="${DURACOES.includes(f.horas) ? '' : String(f.horas).replace('.', ',')}"></div>`,
+    Horário: `<div class="passos">${passo('Começa', 'inicio', `<b id="vInicio"></b><input type="time" name="inicio" aria-label="Hora de início" value="${f.inicio}" required>`)}${passo('Duração', 'horas', `<input name="horas" inputmode="decimal" autocomplete="off" aria-label="Duração em horas" value="${horasTxt(f.horas)}">`)}</div><p class="termina" id="termina"></p>`,
     Local: `<div class="lugares">${freq.map((l) => `<button type="button" data-acao="lugar" data-local="${esc(l.id)}" style="${cor(l.id)}">${esc(etiqueta(l))}</button>`).join('')}<button type="button" class="outro" data-acao="escolherlocal">${ic('lupa')}${freq.length ? 'Outro' : 'Buscar hospital ou UPA'}</button></div>`,
   };
   const valor = `<label class="quanto"><span>R$</span><input name="valor" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Valor" value="${paraCampo(f.valor)}"></label>`;
   const l = localDe(f);
   abrir('#dlgForm', `<form id="formPlantao" novalidate><header class="cab cheia"><div><h2 id="tituloForm"></h2><p id="subForm"></p></div>${fechar}</header><div class="corpo">
-    ${p ? `<div class="paga">${valor}<label class="chave"><input type="checkbox" name="recebido" ${f.recebidoEm ? 'checked' : ''}><span>Recebido</span></label></div>${l ? linhaViagem(l) + botoesRota(l) : ''}
+    ${p ? `<div class="paga">${valor}<label class="chave"><input type="checkbox" name="recebido" ${f.recebidoEm ? 'checked' : ''}><span>Recebido</span></label></div><button type="button" class="recebi" id="usar" data-acao="usarnoform" hidden></button>${l ? linhaViagem(l) + botoesRota(l) : ''}
       <div class="mudar" role="group" aria-label="Mudar">${['Horário', 'Data', 'Local'].map((n) => `<button type="button" data-acao="parte" data-parte="${n}" aria-expanded="false">${n}</button>`).join('')}</div>${['Horário', 'Data', 'Local'].map((n) => `<div class="parte" data-painel="${n}" hidden>${partes[n]}</div>`).join('')}`
     : Object.entries({ Local: partes.Local, Horário: partes.Horário, Valor: valor, Data: partes.Data }).map(([n, x]) => `<div class="parte"><h3>${n}</h3>${x}</div>`).join('')}
     <p class="nota" id="conflito" hidden></p></div>
@@ -236,40 +240,44 @@ function abrirParte(n) {
     b.setAttribute('aria-expanded', sim); $(`[data-painel="${b.dataset.parte}"]`).hidden = !sim;
   }
 }
-const lerHoras = (t) => { const n = Number(String(t).trim().replace(',', '.')); return n > 0 && n <= 72 ? n : NaN; };
+const lerHoras = (t) => { const n = Number(String(t).replace(/[h\s]/gi, '').replace(',', '.')); return n > 0 && n <= 72 ? n : NaN; };
 function pintarForm() {
   const x = $('#formPlantao'), d = { data: x.data.value, inicio: x.inicio.value, horas: f.horas }, ok = d.data && d.inicio && d.horas > 0;
-  $$('[data-acao=inicio]', x).forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === d.inicio));
-  $$('[data-acao=duracao]', x).forEach((b) => b.setAttribute('aria-pressed', Number(b.dataset.v) === d.horas));
   $$('[data-acao=lugar]', x).forEach((b) => b.setAttribute('aria-pressed', b.dataset.local === f.localId));
-  x.inicio.classList.toggle('usado', !INICIOS.includes(d.inicio)); x.horas.classList.toggle('usado', !!x.horas.value);
   const l = localDe(f), nome = l ? nomeLimpo(l) : f.localNome, fer = d.data && D.feriadoEm(d.data);
   $('.cab', x).style = f.localId ? cor(f.localId) : '';
   $('.outro', x).classList.toggle('usado', !!f.localId && !$('[data-acao=lugar][aria-pressed=true]', x));
   $('#tituloForm').textContent = nome || 'Novo plantão';
-  $('#subForm').textContent = ok ? `${D.diaTitulo(d.data)}${fer ? ` (${fer.nome})` : ''}\n${horario(d)}` : '';
+  $('#subForm').textContent = d.data ? `${D.diaTitulo(d.data)}${fer ? ` (${fer.nome})` : ''}${ok && f.id ? `\n${horario(d)}` : ''}` : '';
+  $('#vInicio').textContent = d.inicio ? D.horaBreve(d.inicio) : '--';
+  const t = ok && D.fim(d), dt = t && D.iso(t);
+  $('#termina').textContent = ok ? `Termina às ${D.horaBreve(D.horaDe(t))}${dt === d.data ? '' : dt === D.somaDias(d.data, 1) ? ' do dia seguinte' : ` de ${D.dataCurta(dt)}`}` : '';
+  const vp = f.id && !x.valor.value ? valorPadrao(estado.plantoes(), f.localId, f.horas) : null, u = $('#usar');
+  if (u) { u.hidden = vp == null; if (vp != null) { u.dataset.v = vp; u.textContent = `Usar ${reais(vp)}, o valor de costume`; } }
   const c = ok && estado.plantoes().find((p) => p.id !== f.id && D.conflita(p, d));
   $('#conflito').hidden = !c; if (c) $('#conflito').textContent = `Bate com ${nomeLocal(c)}, ${D.dataCurta(c.data)}, ${D.faixa(c)}.`;
 }
-/** Ao escolher um lugar conhecido, já traz o horário e o valor do último plantão de lá. */
+/** Ao escolher um local conhecido, já traz o horário e o valor de costume de lá. */
 function porLocalNoForm(l) {
   const x = $('#formPlantao'); f.localId = l.id; f.localNome = nomeLimpo(l); $('#erroForm').textContent = '';
-  if (!f.id) {
-    const ult = estado.plantoes().filter((p) => p.localId === l.id), a = ult.at(-1);
-    if (a && !mexeuHora) { x.inicio.value = a.inicio; porDuracao(a.horas); }
-    sugerirValor();
-  }
-  pintarForm();
+  const h = !f.id && !mexeuHora && horarioPadrao(estado.plantoes(), l.id);
+  if (h) { x.inicio.value = h.inicio; porDuracao(h.horas); }
+  sugerirValor(); pintarForm();
 }
-function porDuracao(h) { f.horas = h; $('#formPlantao').horas.value = DURACOES.includes(h) ? '' : String(h).replace('.', ','); }
+function porDuracao(h) { f.horas = h; $('#formPlantao').horas.value = horasTxt(h); }
 function sugerirValor() {
   const x = $('#formPlantao'); if (f.id || (x.valor.value && !x.valor.dataset.auto)) return;
-  const a = estado.plantoes().filter((p) => p.localId === f.localId && p.valor != null && p.horas === f.horas).at(-1);
-  x.valor.value = a ? paraCampo(a.valor) : ''; x.valor.dataset.auto = '1';
+  x.valor.value = paraCampo(valorPadrao(estado.plantoes(), f.localId, f.horas)); x.valor.dataset.auto = '1';
+}
+function darPasso(b) {
+  const x = $('#formPlantao'), n = Number(b.dataset.n); mexeuHora = true;
+  if (b.dataset.campo === 'inicio') { const [h, m] = (x.inicio.value || '07:00').split(':'); x.inicio.value = `${String((Number(h) + n + 24) % 24).padStart(2, '0')}:${m}`; }
+  else porDuracao((n > 0 ? DURACOES.find((h) => h > (f.horas || 11)) : DURACOES.findLast((h) => h < (f.horas || 13))) ?? f.horas);
+  sugerirValor(); pintarForm();
 }
 function salvarPlantao(x) {
   const valor = lerReais(x.valor.value);
-  const erro = !f.localId ? ['', 'Escolha o local.'] : !x.data.value ? ['data', 'Escolha a data.'] : !x.inicio.value ? ['inicio', 'Informe o início.'] : !(f.horas > 0) ? ['horas', 'A duração vai de 0 a 72 horas.'] : Number.isNaN(valor) ? ['valor', 'Escreva o valor como 1.200 ou 1.200,50.'] : null;
+  const erro = !f.localId ? ['', 'Escolha o local.'] : !x.data.value ? ['data', 'Escolha a data.'] : !x.inicio.value ? ['inicio', 'Informe o início.'] : !(f.horas > 0) ? ['horas', 'A duração vai de 1 a 72 horas.'] : Number.isNaN(valor) ? ['valor', 'Escreva o valor como 1.200 ou 1.200,50.'] : null;
   $('#erroForm').textContent = erro?.[1] ?? '';
   if (erro) { const c = erro[0] ? x[erro[0]] : $('.lugares button', x); const n = c.closest('[data-painel]'); if (n?.hidden) abrirParte(n.dataset.painel); c.focus(); return; }
   const { id: era, ...resto } = f, id = era ?? novoId(), pago = x.recebido ? x.recebido.checked : false;
@@ -317,13 +325,28 @@ function salvarColados() {
 }
 
 // ---------- Ações ----------
-const irMes = (n) => { ui.mes = n ? D.somaMes(ui.mes, n) : mesAtual(); desenhar(); };
+function mostrarMes(am) {
+  if (am === ui.mes) return;
+  const lado = am > ui.mes ? 'vem-dir' : 'vem-esq';
+  ui.mes = am; desenhar(); $('.cal')?.classList.add(lado);
+}
+const irMes = (n) => mostrarMes(n ? D.somaMes(ui.mes, n) : mesAtual());
 const acoes = {
-  aba: (b) => { ui.aba = b.dataset.aba; ui.quantos = 40; desenhar(); scrollTo(0, 0); if (ui.aba === 'locais') localizar(); },
+  aba: (b) => { ui.aba = b.dataset.aba; ui.quantos = 40; ui.tudo = false; desenhar(); scrollTo(0, 0); if (ui.aba === 'locais') localizar(); },
   desfazer: () => { const r = estado.desfazer(); if (r) avisar('Desfeito', 'refazer'); },
   refazer: () => { const r = estado.refazer(); if (r) avisar('Refeito', 'desfazer'); },
-  mes: (b) => { if (b.dataset.am) { ui.mes = b.dataset.am; desenhar(); } else irMes(Number(b.dataset.n)); },
-  dia: (b) => abrirDia(b.dataset.dia),
+  mes: (b) => irMes(Number(b.dataset.n)),
+  vermes: (b) => { ui.aba = 'agenda'; ui.mes = b.dataset.am; desenhar(); scrollTo(0, 0); },
+  grupo: (b) => { ui.grupo = b.dataset.g; ui.tudo = false; desenhar(); $(`[data-g=${ui.grupo}]`).focus({ preventScroll: true }); },
+  vertudo: () => { ui.tudo = true; desenhar(); },
+  dia: (b) => {
+    const s = b.dataset.dia, outro = !s.startsWith(ui.mes);
+    if (outro) mostrarMes(s.slice(0, 7));                     // dia de outro mês: vai para lá
+    if (!outro || estado.plantoes().some((p) => p.data === s)) abrirDia(s);
+  },
+  usarvalor: (b, p) => mudar([{ tipo: 'plantoes', id: p.id, novo: { ...p, valor: Number(b.dataset.v) } }], 'mudar valor', 'Valor salvo'),
+  usarnoform: (b) => { $('#formPlantao').valor.value = paraCampo(Number(b.dataset.v)); pintarForm(); },
+  passo: (b) => darPasso(b),
   abrir: (b, p) => formPlantao(p),
   abrirdodia: (b) => { $('#dlgDia').close(); formPlantao(estado.plantao(b.dataset.plantao)); },
   novo: (b) => { $('#dlgDia').close(); formPlantao(null, b.dataset.dia); },
@@ -331,23 +354,19 @@ const acoes = {
   receber: (b, p) => mudar([{ tipo: 'plantoes', id: p.id, novo: { ...p, recebidoEm: p.recebidoEm ? null : D.hoje() } }], 'marcar recebimento', p.recebidoEm ? 'Voltou para a receber' : 'Marcado como recebido'),
   parte: (b) => abrirParte(b.dataset.parte),
   fechar: (b) => b.closest('dialog').close(),
-  inicio: (b) => { mexeuHora = true; $('#formPlantao').inicio.value = b.dataset.v; pintarForm(); },
-  duracao: (b) => { mexeuHora = true; porDuracao(Number(b.dataset.v)); sugerirValor(); pintarForm(); },
   lugar: (b) => porLocalNoForm(localDe({ localId: b.dataset.local })),
   escolherlocal: () => escolherLocal(porLocalNoForm),
   localcolado: (b) => { const i = colados[b.dataset.n]; escolherLocal((l) => { const antes = i.lugar; for (const x of colados) if (x === i || (antes && x.lugar === antes)) x.local = l; mostrarColados(); }, i.local ? '' : i.lugar); },
   escolhido: (b) => { const l = localDe({ localId: b.dataset.local }); $('#dlgEscolher').close(); aoEscolher?.(l); },
   local: (b) => formLocal(localDe({ localId: b.dataset.local })),
   novolocal: () => formLocal(),
-  maislocais: () => { if ($('#dlgEscolher').open) { $('#buscaEscolher').focus(); return; } ui.quantos += 80; listarLocais(); },
+  maislocais: () => { if ($('#dlgEscolher').open) { quantosEscolher += 80; listarEscolher(); return; } ui.quantos += 80; listarLocais(); },
   excluirlocal: () => { $('#dlgLocal').close(); mudar([{ tipo: 'locais', id: fLocal.id, novo: null }], 'excluir local', 'Local excluído'); },
   colar: () => formColar(),
   salvarcolados: salvarColados,
-  sincronizar: () => sinc.sincronizar(),
-  exportar: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(estado.dados, null, 1)], { type: 'application/json' })); a.download = `plantoes-${D.hoje()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); },
-  importar: () => $('#arquivo').click(),
 };
 document.addEventListener('click', (e) => {
+  if (engolir) { engolir = false; return; }
   const b = e.target.closest('[data-acao]');
   if (b) { const id = b.closest('.plantao')?.dataset.id; acoes[b.dataset.acao]?.(b, id && estado.plantao(id)); } else if (e.target.matches('#dlgDia, #dlgLocal')) e.target.close();
 });
@@ -363,17 +382,10 @@ document.addEventListener('input', (e) => {
     pintarForm();
   }
 });
-document.addEventListener('focusin', (e) => { if (e.target.matches('[data-valor], [name=valor]')) e.target.select(); });
+document.addEventListener('click', (e) => { if (e.target.matches('.passo [type=time]')) { try { e.target.showPicker(); } catch { /* o navegador abre sozinho */ } } });
+document.addEventListener('focusin', (e) => { if (e.target.matches('[data-valor], [name=valor], [name=horas]')) e.target.select(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-valor]')) e.target.blur(); });
-document.addEventListener('change', async (e) => {
-  if (e.target.matches('[data-valor]')) return salvarValor(e.target);
-  if (e.target.id !== 'arquivo' || !e.target.files[0]) return;
-  try {
-    const d = JSON.parse(await e.target.files[0].text()); if (!d?.plantoes) throw 0;
-    const n = Object.values(normalizar(d).plantoes).filter((p) => !p.del).length; estado.receber(d, 'local'); avisar(`Cópia restaurada: ${plural(n, 'plantão', 'plantões')}`);
-  } catch { avisar('Esse arquivo não é uma cópia deste aplicativo.'); }
-  e.target.value = '';
-});
+document.addEventListener('change', (e) => { if (e.target.matches('[data-valor]')) salvarValor(e.target); });
 document.addEventListener('submit', (e) => {
   e.preventDefault(); const x = e.target;
   if (x.id === 'formPlantao') salvarPlantao(x);
@@ -385,16 +397,35 @@ document.addEventListener('submit', (e) => {
     if (criado && $('#dlgEscolher').open) { $('#dlgEscolher').close(); aoEscolher?.(localDe({ localId: id })); }
   }
 });
-// Deslizar o dedo no calendário troca o mês.
-let toque = null;
-document.addEventListener('touchstart', (e) => { toque = e.touches.length === 1 && e.target.closest('#calendario') ? e.touches[0] : null; }, { passive: true });
-document.addEventListener('touchend', (e) => { if (!toque) return; const t = e.changedTouches[0], x = t.clientX - toque.clientX, y = t.clientY - toque.clientY; toque = null; if (Math.abs(x) > 60 && Math.abs(x) > Math.abs(y) * 2) irMes(x < 0 ? 1 : -1); }, { passive: true });
+// Arrastar o calendário para o lado (dedo ou mouse) troca o mês; segurar o − ou o + repete.
+let arrasto = null, repetir = 0;
+addEventListener('pointerdown', (e) => {
+  engolir = false;
+  if (e.button) return;
+  const cal = e.target.closest('#calendario') && $('.cal'), b = e.target.closest('[data-acao=passo]');
+  if (cal) arrasto = { x: e.clientX, y: e.clientY, cal, vai: false };
+  if (b) repetir = setTimeout(function vai() { engolir = true; darPasso(b); repetir = setTimeout(vai, 110); }, 450);
+});
+addEventListener('pointermove', (e) => {
+  if (!arrasto) return;
+  const x = e.clientX - arrasto.x, y = e.clientY - arrasto.y;
+  if (!arrasto.vai) { if (Math.abs(y) > 12 && Math.abs(y) > Math.abs(x)) arrasto = null; if (!arrasto || Math.abs(x) < 10) return; arrasto.vai = true; }
+  arrasto.cal.style.transform = `translateX(${x}px)`; arrasto.cal.style.opacity = Math.max(.35, 1 - Math.abs(x) / 400);
+});
+for (const tipo of ['pointerup', 'pointercancel']) addEventListener(tipo, (e) => {
+  clearTimeout(repetir);
+  const a = arrasto; arrasto = null;
+  if (!a?.vai) return;
+  const x = e.clientX - a.x; engolir = true;
+  if (tipo === 'pointerup' && Math.abs(x) > 50) irMes(x < 0 ? 1 : -1); else a.cal.style.transform = a.cal.style.opacity = '';
+});
 
 estado.ouvir((origem) => { memoLocais = memoCores = null; redesenhar(); if (origem === 'local') sinc.agendar(); });
 addEventListener('storage', (e) => { if (e.key === 'plantoes.v1' && e.newValue) { try { estado.receber(JSON.parse(e.newValue), 'remoto'); } catch { /* ignora */ } } });
-document.addEventListener('visibilitychange', () => { if (document.hidden) sinc.apressar(); else { redesenhar(); sinc.sincronizar(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) sinc.apressar(); else { redesenhar(); sinc.sincronizar(); if (ui.pos) localizar(); } });
 setInterval(() => { if (!document.hidden) sinc.sincronizar(); }, 60000);
 addEventListener('online', () => sinc.sincronizar());
+addEventListener('offline', mostrarRede);
 addEventListener('resize', caber);
 
 function abrirPorLink() {
@@ -407,8 +438,7 @@ addEventListener('hashchange', abrirPorLink);
 try { base = (await (await fetch('dados/locais.json')).json()).locais; } catch { avisar('A lista de locais não carregou. Recarregue com internet.'); }
 desenhar();
 abrirPorLink();
-// Se a localização já foi liberada antes, usa desde o começo; senão, só pergunta quando ela for útil.
-navigator.permissions?.query({ name: 'geolocation' }).then((x) => { if (x.state === 'granted') localizar(); }, () => {});
+localizar();
 sinc.sincronizar();
 document.fonts?.ready.then(caber);
 navigator.storage?.persist?.();

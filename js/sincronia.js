@@ -3,12 +3,12 @@ import { normalizar, juntar, iguais, vazio } from './estado.js';
 export function criarSincronia(estado, aoMudar, projeto, buscar = (...a) => fetch(...a)) {
   const banco = `projects/${projeto}/databases/(default)/documents`, doc = `${banco}/plantoes/agenda`;
   let rodando = null, denovo = false, timer = null;
-  const st = { fase: projeto ? 'parado' : 'desligado', erro: '', quando: null };
+  const st = { fase: projeto ? 'parado' : 'desligado', erro: '', semRede: false, quando: null };
   const mudar = (x) => { Object.assign(st, x); aoMudar(st); };
 
   async function pedir(caminho, op) {
     let r;
-    try { r = await buscar(`https://firestore.googleapis.com/v1/${caminho}`, { cache: 'no-store', ...op }); } catch { throw new Error('Sem internet. Está tudo salvo neste aparelho e será enviado quando a conexão voltar.'); }
+    try { r = await buscar(`https://firestore.googleapis.com/v1/${caminho}`, { cache: 'no-store', ...op }); } catch { throw Object.assign(new Error('Sem internet.'), { semRede: true }); }
     const corpo = await r.json().catch(() => ({}));
     return { ok: r.ok, status: r.status, corpo, erro: corpo.error?.status, motivo: String(corpo.error?.message ?? '') };
   }
@@ -45,8 +45,8 @@ export function criarSincronia(estado, aoMudar, projeto, buscar = (...a) => fetc
     rodando = (async () => {
       try {
         do { denovo = false; await rodada(); } while (denovo);
-        rodando = null; mudar({ fase: 'ok', erro: '', quando: Date.now() });
-      } catch (e) { rodando = null; mudar({ fase: 'erro', erro: e.message }); }
+        rodando = null; mudar({ fase: 'ok', erro: '', semRede: false, quando: Date.now() });
+      } catch (e) { rodando = null; mudar({ fase: 'erro', erro: e.message, semRede: !!e.semRede }); }
     })();
     return rodando;
   }

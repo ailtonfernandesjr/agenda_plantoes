@@ -58,7 +58,7 @@ export function viagem(de, l) {
   const r = (g) => g * Math.PI / 180, h = Math.sin(r(lat - de.lat) / 2) ** 2 + Math.cos(r(lat)) * Math.cos(r(de.lat)) * Math.sin(r(lon - de.lon) / 2) ** 2;
   const reta = 12742 * Math.asin(Math.sqrt(h)), km = reta * (1.18 + 0.25 * Math.exp(-reta / 10));
   const m = 3 + Math.min(km, 6) / 25 * 60 + Math.max(km - 6, 0) / 75 * 60;
-  return { km: Math.max(1, Math.round(km)), min: m < 20 ? Math.round(m) : Math.round(m / 5) * 5 };
+  return { dist: km, km: Math.max(1, Math.round(km)), min: m < 20 ? Math.round(m) : Math.round(m / 5) * 5 };
 }
 export const tempo = (min) => min < 60 ? `${min} min` : `${Math.floor(min / 60)}h${min % 60 ? String(min % 60).padStart(2, '0') : ''}`;
 

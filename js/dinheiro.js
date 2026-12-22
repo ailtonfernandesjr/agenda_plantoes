@@ -44,3 +44,18 @@ export function situacao(p, hojeIso, agora = new Date()) {
   if (p.previsto && p.previsto < hojeIso) return 'atrasado';
   return fim(p) <= agora ? 'pendente' : 'futuro';
 }
+
+// ---- O de costume em cada local ----
+/** O valor que mais se repete; no empate, o mais recente. */
+function comum(lista) {
+  const n = new Map();
+  for (const x of lista) n.set(x, (n.get(x) ?? 0) + 1);
+  const max = Math.max(...n.values());
+  return lista.filter((x) => n.get(x) === max).at(-1);
+}
+export function horarioPadrao(plantoes, localId) {
+  const x = comum(plantoes.filter((p) => p.localId === localId).map((p) => `${p.inicio}|${p.horas}`));
+  return x ? { inicio: x.split('|')[0], horas: Number(x.split('|')[1]) } : null;
+}
+/** Valor de costume para a mesma duração naquele local, em centavos. */
+export const valorPadrao = (plantoes, localId, horas) => comum(plantoes.filter((p) => p.localId === localId && p.horas === horas && p.valor != null).map((p) => p.valor)) ?? null;
