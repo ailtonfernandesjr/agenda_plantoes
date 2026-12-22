@@ -1,0 +1,13 @@
+{
+  "hosting": {
+    "site": "ailton",
+    "public": ".",
+    "ignore": ["firebase.json", "package.json", "ferramentas/**", "testes/**", "**/.*", "**/node_modules/**"],
+    "headers": [
+      { "source": "**", "headers": [
+        { "key": "Cache-Control", "value": "no-cache" },
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+      ] }
+    ]
+  }
+}
